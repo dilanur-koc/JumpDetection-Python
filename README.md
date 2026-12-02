@@ -19,7 +19,7 @@ giderek zorlaşan beş bölüm, alçalan ve kesik platformlar, saydam zemin ve k
 - Baş ve iki omuzun birlikte yükselişinden kamera hareket girdisi.
 - Kameraya uzaklık belirgin değiştiğinde otomatik yeniden kalibrasyon.
 - İlk kabul edilen zıplamayla başlayan otomatik ilerleme ve RETRY ile yeni tur.
-- İlk platformdan yüksek ikinci platforma, ardından kesik alçak platformdan zemine inen parkur.
+- Her bölümde üç kısa engel kombinasyonu; çatı geçişleri, çöken köprüler ve ped zincirleri.
 - Mor piksel şehir, aynı temada giriş ekranı, saydam zemin ve neon engeller.
 - Zıplamada kıvılcım ve ışık halkası, inişte daha hafif bir efekt.
 - ASP.NET Core / SQL Server ile hesaplar ve desteklenen kaynaklar için kayıtlı sonuçlar.
@@ -35,6 +35,34 @@ zıplatma pedi ve çöken platform olmak üzere on tür bulunur.
 [Güncel parkurlar, önce/sonra tablosu ve doğrulama](docs/2026-12-02-dense-courses.md).
 Ses ve müzik henüz eklenmedi.
 Oyun arayüzü İngilizce, açıklayıcı kaynak yorumları Türkçedir.
+
+## Beş bölüm
+
+| Bölüm | Parkur | Oyuncu zıplaması | Otomatik ped | Hız çarpanı | Yaklaşık tur süresi |
+| --- | --- | --- | --- | --- | --- |
+| 01 / FIRST CONTACT | Diken ritmi → pedle kısa çatı → son dikenler | 5 | 1 | 1.03 | 19–20 sn |
+| 02 / NEON STEPS | Çatı üstü dikenler → lazerler → son platforma çıkış | 6 | 1 | 1.08 | 20–22 sn |
+| 03 / DOUBLE PULSE | Kapı/testere → üç parçalı çöken köprü → ikinci ritim grubu | 6 | 0 | 1.13 | 20–22 sn |
+| 04 / SKYLINE HOP | Alçalan platformlar → iki ped → kesintili son geçiş | 7 | 2 | 1.18 | 22–24 sn |
+| 05 / OVERDRIVE | Drone/diken/testere → uzun köprü → çatı ve yoğun final | 9 | 1 | 1.23 | 25–27 sn |
+
+Başlatma zıplaması ve otomatik pedler oyuncu zıplaması sayısına dahil değildir.
+Süreler yerel Unity fizik testinde ölçüldü; geri sayım ve ilk kamera/radar olayını
+bekleme hariçtir. İnsan hareketi veya algılama gecikmesi ölçümü değildir.
+İnişten sonra ek oyun beklemesi yoktur; havada gelen istek çift zıplama üretmez.
+
+### Bölümlerden görüntüler
+
+Aşağıdaki görseller güncel parkurların Unity sahne önizlemeleridir;
+gerçek kamera/radar denemesi veya kullanıcı hesabı kaydı içermez.
+
+| 01 / FIRST CONTACT | 02 / NEON STEPS |
+| --- | --- |
+| ![FIRST CONTACT — diken ritmi](docs/screenshots/level-01-first-contact.png) | ![NEON STEPS — çatı üstü engeller](docs/screenshots/level-02-neon-steps.png) |
+| **03 / DOUBLE PULSE** | **04 / SKYLINE HOP** |
+| ![DOUBLE PULSE — çöken köprü](docs/screenshots/level-03-double-pulse.png) | ![SKYLINE HOP — ped zinciri ve boşluklar](docs/screenshots/level-04-skyline-hop.png) |
+| **05 / OVERDRIVE** | **ROOFTOP MAP / Örnek ilerleme** |
+| ![OVERDRIVE — son çatı ve kapı](docs/screenshots/level-05-overdrive.png) | ![Oksuz bölüm haritası — test verileriyle örnek ilerleme](docs/screenshots/combo-map-1280x720.png) |
 
 ## Nasıl çalışıyor?
 
@@ -79,7 +107,10 @@ Aşağıdaki yollar mevcut çalışma klasörünü örnekler; başka konuma klon
 
 SQL Server hizmeti açık olsun. İlk kurulumda
 [veritabanı şemasını](backend/database/01_create_database.sql) SSMS'te çalıştırın.
-Veritabanı zaten varsa yeniden oluşturmayın. Ayrı PowerShell'de:
+Veritabanı zaten varsa yeniden oluşturmayın; [API kurulumundaki](backend/README.md)
+`02_world_map.sql` ve ardından `03_combo_course_scores.sql` geçişlerini uygulayın.
+Misafir oturumu hesap API'si ve SQL gerektirmez; sonuçları yalnız oturum boyunca saklanır.
+Hesapla oynamak için ayrı PowerShell'de:
 
 ```powershell
 Set-Location 'C:\Users\Dila\Documents\JumpDetectionTest\backend\RadarPlatformGame.Api'
@@ -105,9 +136,11 @@ Mesafe değiştiğinde yeniden sabit duruşla referans alınır. Kamera penceres
 
 1. Unity Hub'da `unity/RadarPlatformGame` klasörünü **6000.6.7f1** ile açın.
 2. `Assets/Scenes/Prototype.unity` sahnesini açıp Editor'da **Play**'e basın.
-3. Oyunda **PLAY → SIGN IN → CAMERA → START RUN** seçin.
-4. Geri sayım bittikten ve kamera hazır olduktan sonra zıplayın.
-5. Kare zemindeyken veya platformdayken sonraki zıplama uygulanır. **RETRY** yeni tur açar.
+3. **PLAY → SIGN IN** veya **PLAY AS GUEST** ile haritayı açın.
+4. Açık bölümü seçip **CAMERA → START RUN** seçin.
+5. Geri sayım bittikten ve kamera hazır olduktan sonra zıplayın.
+6. Kare zemindeyken veya platformdayken sonraki zıplama uygulanır. **RETRY** aynı bölümü sıfırlar;
+   başarılı turdan sonra **NEXT / MAP** yeni açılan bölümü seçer.
 
 İlk uygulanabilir olay hem kareyi zıplatır hem ilerlemeyi başlatır.
 Havada gelen ek istek inişte kullanılmak üzere bekletilmez.
@@ -147,7 +180,8 @@ Unity dosyaları `unity/RadarPlatformGame/Assets/` altındadır.
 
 Varsayılan yatay hız **3.25 birim/s**, ilk yukarı hız **11.5 birim/s**, yerçekimi çarpanı **2.5**'tir.
 Yatay ivmelenme eğrisi yoktur; hız doğrudan atanır. Dikey ivme yaklaşık **−24.53 birim/s²**'dir.
-Kamera modunda havadaki yatay hız **3.9 birim/s** olur.
+Bu değerler bölümün hız çarpanıyla ölçeklenir. Kamera modunda havadaki yatay hız
+**3.9 × bölüm hız çarpanı**, yani yaklaşık **4.02–4.80 birim/s** olur.
 [Sunum rehberi](docs/2026-11-25-demo-guide.md) bu farkları, parkur ölçülerini ve karar akışını ayrıntılı açıklar.
 
 ## Doğrulama ve mevcut sınırlar
@@ -160,7 +194,12 @@ dotnet build backend/RadarPlatformGame.Api/RadarPlatformGame.Api.csproj
 
 - 25 Kasım yerel kontrolde **106 Python testi** ve API derlemesi geçti.
 - [GitHub Actions](https://github.com/dilanur-koc/JumpDetection-Python/actions/workflows/python-checks.yml) Python sözdizimini, donanımsız testleri ve .NET derlemesini çalıştırır.
-- Yerel Unity fizik simülasyonunda üç platformlu rota tamamlandı; giriş ekranı, geniş ekran ve efektler görsel olarak kontrol edildi. Lisanslı Unity CI henüz yoktur.
+- 2 Aralık yerel Unity kontrolünde beş bölüm × dört giriş yolu tamamlandı (**20 tur**).
+  Planlı zıplamaları tek tek çıkaran **66 negatif tur** tamamlanamadı; pedler ayrı sayıldı,
+  iniş sonrası anlık tekrar, RETRY/NEXT ve bölüm kilitleri doğrulandı.
+  Simülatör/radar/kamera olayları sentetik UDP idi; gerçek donanım testi yapılmadı.
+  [Yöntem, günlükler ve bilinen Console kayıtları](docs/2026-12-02-dense-courses.md).
+- Lisanslı Unity CI henüz yoktur; GitHub Actions Unity sahnesini veya kamera/radarı çalıştırmaz.
 - Kamera girdisi kullanıcı denemesinde çalıştı; farklı ortamlar ve kişiler için nicel başarı oranı henüz ölçülmedi.
 - Üst gövde modu ayak temasını görmez; birlikte yükselen baş/omuz hareketini değerlendirir. Parmak ucuna yükselme gibi hareketler yanlış olay üretebilir.
 - LD2450 düzlemsel hedef konumu/hızı verir; radar Y koordinatı dikey zıplama yüksekliği değildir. Radar sayımı deneysel hareket adayıdır.
@@ -168,6 +207,8 @@ dotnet build backend/RadarPlatformGame.Api/RadarPlatformGame.Api.csproj
 
 ## Belgeler ve görsel kaynak
 
+- [Beş bölüm — yoğunluk, önce/sonra ve fizik doğrulaması](docs/2026-12-02-dense-courses.md)
+- [Kombinasyon davranışlarının tarihli kaydı](docs/2026-12-02-combo-course.md)
 - [25 Kasım sunum rehberi](docs/2026-11-25-demo-guide.md)
 - [UDP olay sözleşmesi](docs/game-input-contract.md)
 - [Geliştirme planı](docs/development-plan.md)
