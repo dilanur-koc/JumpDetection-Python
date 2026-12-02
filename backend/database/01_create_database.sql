@@ -36,7 +36,7 @@ BEGIN TRY
             Score INT NOT NULL CONSTRAINT CK_GameResults_Score CHECK (Score >= 0),
             DurationMs INT NOT NULL CONSTRAINT CK_GameResults_DurationMs CHECK (DurationMs >= 0),
             InputSource VARCHAR(16) NOT NULL CONSTRAINT CK_GameResults_InputSource
-                CHECK (InputSource IN ('keyboard', 'simulator', 'radar')),
+                CHECK (InputSource IN ('keyboard', 'simulator', 'radar', 'camera')),
             Completed BIT NOT NULL,
             CreatedAtUtc DATETIME2(3) NOT NULL CONSTRAINT DF_GameResults_CreatedAtUtc DEFAULT SYSUTCDATETIME()
         );
@@ -56,6 +56,12 @@ BEGIN TRY
             CONSTRAINT PK_UserProgress PRIMARY KEY (UserId, LevelNumber)
         );
     END;
+
+    -- Mevcut kurulumda da kamera kaynağını kabul et; veri silinmez.
+    IF OBJECT_ID(N'dbo.CK_GameResults_InputSource', N'C') IS NOT NULL
+        ALTER TABLE dbo.GameResults DROP CONSTRAINT CK_GameResults_InputSource;
+    ALTER TABLE dbo.GameResults WITH CHECK ADD CONSTRAINT CK_GameResults_InputSource
+        CHECK (InputSource IN ('keyboard', 'simulator', 'radar', 'camera'));
 
     COMMIT TRANSACTION;
 END TRY

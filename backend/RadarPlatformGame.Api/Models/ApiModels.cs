@@ -33,7 +33,7 @@ public sealed class GameResultRequest
     [Range(0, int.MaxValue)]
     public int DurationMs { get; init; }
 
-    [Required, RegularExpression("^(keyboard|simulator|radar)$")]
+    [Required, RegularExpression("^(keyboard|simulator|radar|camera)$")]
     public string InputSource { get; init; } = "";
 
     [Required]
