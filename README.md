@@ -6,8 +6,8 @@ ve Unity'ye zıplama isteği gönderir. LD2450 radar girdisi de deneysel demo ol
 
 ![Neon şehir, saydam zemin ve zıplama efekti](docs/screenshots/neon-jump.png)
 
-**Güncel gösterim — 25 Kasım 2026:** CAMERA girdisi, otomatik mesafe kalibrasyonu,
-üç platformlu parkur, iki parçalı alçak platform, saydam zemin ve kısa neon kıvılcımları.
+**Güncel gösterim — 2 Aralık 2026:** CAMERA girdisi, otomatik mesafe kalibrasyonu,
+giderek zorlaşan beş bölüm, alçalan ve kesik platformlar, saydam zemin ve kısa neon kıvılcımları.
 
 [Sunum rehberi ve hız/ivme açıklamaları](docs/2026-11-25-demo-guide.md) ·
 [Unity kurulumu](unity/README.md) ·
@@ -24,7 +24,16 @@ ve Unity'ye zıplama isteği gönderir. LD2450 radar girdisi de deneysel demo ol
 - Zıplamada kıvılcım ve ışık halkası, inişte daha hafif bir efekt.
 - ASP.NET Core / SQL Server ile hesaplar ve desteklenen kaynaklar için kayıtlı sonuçlar.
 
-Bir bölüm oynanabilir; 02–05 geliştirme aşamasındadır. Ses ve müzik henüz eklenmedi.
+Beş bölüm oynanabilir: FIRST CONTACT, NEON STEPS, DOUBLE PULSE, SKYLINE HOP ve OVERDRIVE.
+Bağlantılı ROOFTOP MAP üzerinde ilk bölüm açıktır; tamamlanan bölüm bir sonrakini açar.
+NEXT haritaya dönüp yeni düğümü seçer. Yol oksuz, düz bir sırada 01 → 05 ilerler; kilitli bağlantılar kesiklidir.
+Hız çarpanı 1.03 → 1.08 → 1.13 → 1.18 → 1.23 artar. Her bölüm üç kombinasyon içerir.
+Yoğunlaştırılan parkurlarda sırasıyla 5 / 6 / 6 / 7 / 9 oyuncu zıplaması gerekir;
+başlatma hareketi ve otomatik pedler bu sayılara dahil değildir.
+Blok, diken, lazer, periyodik kapı, gerçek çukur, hareketli blok, drone, testere,
+zıplatma pedi ve çöken platform olmak üzere on tür bulunur.
+[Güncel parkurlar, önce/sonra tablosu ve doğrulama](docs/2026-12-02-dense-courses.md).
+Ses ve müzik henüz eklenmedi.
 Oyun arayüzü İngilizce, açıklayıcı kaynak yorumları Türkçedir.
 
 ## Nasıl çalışıyor?
@@ -37,7 +46,10 @@ Unity → HTTP localhost:5269 → Hesap API'si → SQL Server
 ```
 
 API hesap işlemlerini ve desteklenen tur sonuçlarını taşır; zıplama isteği UDP ile gider.
-Kamera antrenman skoru oyun ekranında gösterilir, mevcut API'ye kamera turu kaydedilmez.
+Giriş yapılan hesapta kamera dahil dört kaynağın sonuçları API'ye kaydedilir.
+Misafir modunda ilerleme ve en iyi skor yalnız oturum belleğinde tutulur.
+Yeni parkurun skoru **NEW COURSE BEST**, önceki düzenin skoru **LEGACY BEST** olarak ayrı gösterilir.
+İnişten sonra ek bekleme yoktur; kare yere iner inmez yeni zıplama uygulanabilir. Ped sıçramaları ayrı sayılır.
 Görüntü dosyası Unity'ye gönderilmez; yalnız zaman ve sıra bilgili olay iletilir.
 
 ## Gereksinimler
@@ -122,7 +134,7 @@ Unity dosyaları `unity/RadarPlatformGame/Assets/` altındadır.
 | --- | --- |
 | Yatay hız, ilk zıplama hızı, yerçekimi çarpanı | [JumpPrototype.cs](unity/RadarPlatformGame/Assets/Scripts/JumpPrototype.cs): `moveSpeed`, `jumpSpeed`, `gravityScale` |
 | Zıplama uygulama ve UDP kabulü | `JumpPrototype.FixedUpdate`, `ReceiveEvents`, `RequestJump` |
-| Üç platform ve engellerin konumları | `JumpPrototype.Start`, `CreatePlatform`, `CreateObstacle` |
+| Beş bölümün platform/engel, hız ve bitiş verileri | [PrototypeLevels.cs](unity/RadarPlatformGame/Assets/Scripts/PrototypeLevels.cs); kurulumu `JumpPrototype.BuildCourse` |
 | Arka plan resmi | [NeonCityBackdrop.png](unity/RadarPlatformGame/Assets/Resources/NeonCityBackdrop.png) |
 | Saydam gökyüzü, şehir kayması, engel görünümü ve efektler | [NeonStage.cs](unity/RadarPlatformGame/Assets/Scripts/NeonStage.cs) |
 | Saydam zemin yüzeyi ve yerel ışık | `JumpPrototype.CreateStageSurface`, [ScreenSpotlight2D.shader](unity/RadarPlatformGame/Assets/Resources/ScreenSpotlight2D.shader) |
