@@ -1,0 +1,99 @@
+using System;
+using System.Collections.Generic;
+
+// Tek zıplama girdisi için parkur verisi. Ölçüler dünya birimi, SurfaceY ayak hizasıdır.
+public static class PrototypeLevels
+{
+    public enum HazardType { Block, Spikes, LaserFence, PulseGate, Gap, MovingBlock, Drone, SawRoller, BouncePad, CrumbleTile }
+    public enum ComboKind { SpikeRun, PadIntro, TrampolineLaunch, LaserCrossing, GateRhythm, CrumbleBridge, FallingSteps, BounceChain, GapCrossing, DroneTunnel, FinalMix }
+    public const int CourseVersion = 2;
+    // Yalnız parkur yerleşimindeki rahatlık payı; oyuncunun girdisini bekleten bir kilit değildir.
+    public const float RecoverySeconds = 1f;
+    public sealed class Combo
+    {
+        public string Name { get; }
+        public ComboKind Kind { get; }
+        public float StartX { get; }
+        public float EndX { get; }
+        public int RequiredJumps { get; }
+        public IReadOnlyList<Deck> Decks { get; }
+        public IReadOnlyList<Hazard> Hazards { get; }
+        public Combo(string name,ComboKind kind,float start,float end,int jumps,Deck[] decks,Hazard[] hazards)
+        { Name=name; Kind=kind; StartX=start; EndX=end; RequiredJumps=jumps; Decks=Array.AsReadOnly(decks); Hazards=Array.AsReadOnly(hazards); }
+    }
+    public readonly struct Deck
+    {
+        public readonly float Left, Right, Top;
+        public Deck(float left, float right, float top) { Left = left; Right = right; Top = top; }
+    }
+    public readonly struct Hazard
+    {
+        public readonly HazardType Type;
+        public readonly float X, SurfaceY, Width, Height, Period, Phase, Range;
+        public Hazard(float x, float surfaceY) : this(HazardType.Block, x, surfaceY) { }
+        public Hazard(HazardType type, float x, float surfaceY = -2, float width = .8f,
+            float height = .8f, float period = 3.6f, float phase = 0, float range = .3f)
+        { Type=type; X=x; SurfaceY=surfaceY; Width=width; Height=height; Period=period; Phase=phase; Range=range; }
+        public bool CutsRoof => Type == HazardType.Gap || Type == HazardType.CrumbleTile;
+    }
+    public sealed class Level
+    {
+        public string Name { get; }
+        public string Hint { get; }
+        public float SpeedMultiplier { get; }
+        public float FinishX { get; }
+        public IReadOnlyList<Deck> Decks { get; }
+        public IReadOnlyList<Hazard> Hazards { get; }
+        public IReadOnlyList<HazardType> Introduced { get; }
+        public IReadOnlyList<Combo> Combos { get; }
+        // Başlatma hareketi ve otomatik pedler bu sayıya dahil değildir.
+        public int RequiredJumps { get; }
+        public float RecoveryDistance(float baseSpeed) => baseSpeed*SpeedMultiplier*RecoverySeconds;
+        public Level(string name, string hint, float speed, float finish, Combo[] combos, params HazardType[] introduced)
+        {
+            Name=name; Hint=hint; SpeedMultiplier=speed; FinishX=finish;
+            var decks=new List<Deck>(); var hazards=new List<Hazard>();
+            foreach(var combo in combos) { decks.AddRange(combo.Decks); hazards.AddRange(combo.Hazards); RequiredJumps+=combo.RequiredJumps; }
+            Decks=decks.AsReadOnly(); Hazards=hazards.AsReadOnly(); Combos=Array.AsReadOnly(combos); Introduced=Array.AsReadOnly(introduced);
+        }
+    }
+    private static Hazard Spike(float x, float y=-2) => new Hazard(HazardType.Spikes,x,y,1.15f,.3f);
+    private static Hazard Laser(float x, float y=-2) => new Hazard(HazardType.LaserFence,x,y,1,.48f);
+    private static Hazard Gate(float x, float y=-2, float phase=0) => new Hazard(HazardType.PulseGate,x,y,.85f,.9f,8,phase);
+    private static Hazard Saw(float x, float y=-2) => new Hazard(HazardType.SawRoller,x,y,.8f,.8f);
+    private static Hazard Moving(float x, float y=-2) => new Hazard(HazardType.MovingBlock,x,y,.8f,.8f,4,0,.3f);
+    private static Hazard Pit(float x,float width=1.8f) => new Hazard(HazardType.Gap,x,-2,width,0);
+    private static Hazard Tile(float x,float width=1.6f,float y=-2) => new Hazard(HazardType.CrumbleTile,x,y,width,.28f,(width+.8f)/3f+.2f);
+    private static Hazard Pad(float x, float y=-2,float width=1) => new Hazard(HazardType.BouncePad,x,y,width,.08f);
+    private static Combo Segment(string name,ComboKind kind,float start,float end,int jumps,Hazard[] hazards,params Deck[] decks) => new Combo(name,kind,start,end,jumps,decks,hazards);
+    private static readonly Level[] All = {
+        new Level("FIRST CONTACT","Clear the spikes, then enjoy your first free bounce.",1.03f,42,new[]{
+            Segment("SPIKE RUN",ComboKind.SpikeRun,2,23,2,new[]{Spike(6.6f),Spike(19.6f)}),
+            Segment("FIRST BOUNCE",ComboKind.PadIntro,27,38,0,new[]{Pad(30)})
+        },HazardType.Spikes,HazardType.BouncePad),
+        new Level("NEON STEPS","Ride the pad onto the roof. Land, settle, then clear the laser.",1.08f,49,new[]{
+            Segment("TRAMPOLINE LAUNCH",ComboKind.TrampolineLaunch,0,22,1,new[]{Pad(3),Spike(10.8f,-.8f)},new Deck(4.6f,20,-.8f)),
+            Segment("LASER CROSSING",ComboKind.LaserCrossing,25,45,2,new[]{Laser(27.8f),new Hazard(41.6f,-2)})
+        },HazardType.LaserFence),
+        new Level("DOUBLE PULSE","Run through the open gate. Keep moving on the cracked bridge.",1.13f,44,new[]{
+            Segment("GATE RHYTHM",ComboKind.GateRhythm,-4,19,1,new[]{Gate(.7f),Saw(15)}),
+            Segment("CRUMBLE BRIDGE",ComboKind.CrumbleBridge,28,39,1,new[]{Tile(31.6f),Tile(33.2f),Tile(34.8f),Pit(36.4f,1.6f)})
+        },HazardType.PulseGate,HazardType.SawRoller,HazardType.CrumbleTile),
+        new Level("SKYLINE HOP","Step down, ride both pads, then jump the final gap.",1.18f,58,new[]{
+            Segment("FALLING STEPS",ComboKind.FallingSteps,-2,21,1,new[]{Tile(11.5f,3,-1)},new Deck(2,10,-.5f),new Deck(13,19,-1.4f)),
+            Segment("BOUNCE CHAIN",ComboKind.BounceChain,26,39,0,new[]{Pad(29),Pit(30.2f,2.4f),Pad(33,-2,1.8f),Pit(34.45f,1.9f)}),
+            Segment("GAP CROSSING",ComboKind.GapCrossing,46,54,1,new[]{Pit(50)})
+        },HazardType.Gap,HazardType.CrumbleTile,HazardType.BouncePad),
+        new Level("OVERDRIVE","Run under the drone. Cross the bridge and ride the final launch.",1.23f,84,new[]{
+            Segment("DRONE TUNNEL",ComboKind.DroneTunnel,-5,6,1,new[]{new Hazard(HazardType.Drone,-2.5f,-2,.6f,.55f,3,0,.2f),Spike(2.2f)}),
+            Segment("LONG CRUMBLE BRIDGE",ComboKind.CrumbleBridge,15,29,1,new[]{Tile(18.6f),Tile(20.2f),Tile(21.8f),Tile(23.4f),Pit(25.1f,1.8f)}),
+            Segment("FINAL MIX",ComboKind.FinalMix,34,81,2,new[]{Pad(37),Laser(48.7f,-.8f),Gate(64),Moving(75.3f)},new Deck(38.6f,60,-.8f))
+        },HazardType.Drone)
+    };
+    public static int Count => All.Length;
+    public static Level Get(int number)
+    {
+        if(number<1 || number>Count) throw new ArgumentOutOfRangeException(nameof(number));
+        return All[number-1];
+    }
+}
