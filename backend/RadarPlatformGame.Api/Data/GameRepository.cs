@@ -116,14 +116,14 @@ public sealed class GameRepository(IConfiguration configuration)
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new SqlCommand("""
-            SELECT LevelNumber, IsCompleted, UpdatedAtUtc
+            SELECT LevelNumber, IsCompleted, UpdatedAtUtc, BestScore
             FROM dbo.UserProgress WHERE UserId = @Id ORDER BY LevelNumber;
             """, connection);
         command.Parameters.Add("@Id", SqlDbType.Int).Value = userId;
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var progress = new List<LevelProgress>();
         while (await reader.ReadAsync(cancellationToken))
-            progress.Add(new LevelProgress(reader.GetInt32(0), reader.GetBoolean(1), Utc(reader.GetDateTime(2))));
+            progress.Add(new LevelProgress(reader.GetInt32(0), reader.GetBoolean(1), Utc(reader.GetDateTime(2)), reader.GetInt32(3)));
         return progress;
     }
 

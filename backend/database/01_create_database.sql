@@ -57,11 +57,16 @@ BEGIN TRY
         );
     END;
 
-    -- Mevcut kurulumda da kamera kaynağını kabul et; veri silinmez.
+    -- Mevcut kuruluma veri silmeden uygulanan bölüm haritası genişletmesi.
+    IF COL_LENGTH(N'dbo.UserProgress', N'BestScore') IS NULL
+        ALTER TABLE dbo.UserProgress ADD BestScore INT NOT NULL CONSTRAINT DF_UserProgress_BestScore DEFAULT 0;
     IF OBJECT_ID(N'dbo.CK_GameResults_InputSource', N'C') IS NOT NULL
         ALTER TABLE dbo.GameResults DROP CONSTRAINT CK_GameResults_InputSource;
     ALTER TABLE dbo.GameResults WITH CHECK ADD CONSTRAINT CK_GameResults_InputSource
         CHECK (InputSource IN ('keyboard', 'simulator', 'radar', 'camera'));
+
+
+
 
     COMMIT TRANSACTION;
 END TRY
@@ -124,13 +129,14 @@ BEGIN
         -- Daha once tamamlanan bolum, sonraki basarisiz denemeyle kilitlenmez.
         UPDATE dbo.UserProgress
         SET IsCompleted = CASE WHEN @Completed = 1 THEN 1 ELSE IsCompleted END,
+            BestScore = CASE WHEN @Score > BestScore THEN @Score ELSE BestScore END,
             UpdatedAtUtc = SYSUTCDATETIME()
         WHERE UserId = @UserId AND LevelNumber = @LevelNumber;
 
         IF @@ROWCOUNT = 0
         BEGIN
-            INSERT INTO dbo.UserProgress (UserId, LevelNumber, IsCompleted)
-            VALUES (@UserId, @LevelNumber, @Completed);
+            INSERT INTO dbo.UserProgress (UserId, LevelNumber, IsCompleted, BestScore)
+            VALUES (@UserId, @LevelNumber, @Completed, @Score);
         END;
 
         COMMIT TRANSACTION;

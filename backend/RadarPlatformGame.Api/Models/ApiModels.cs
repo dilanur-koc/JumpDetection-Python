@@ -43,4 +43,4 @@ public sealed class GameResultRequest
 public sealed record GameResult(long Id, int LevelNumber, int Score, int DurationMs,
     string InputSource, bool Completed, DateTime CreatedAtUtc);
 
-public sealed record LevelProgress(int LevelNumber, bool IsCompleted, DateTime UpdatedAtUtc);
+public sealed record LevelProgress(int LevelNumber, bool IsCompleted, DateTime UpdatedAtUtc, int BestScore);
