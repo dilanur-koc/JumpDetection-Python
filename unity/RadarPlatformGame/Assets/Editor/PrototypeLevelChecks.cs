@@ -35,8 +35,11 @@ public static class PrototypeLevelChecks
 #pragma warning restore 0649
     private static string Output => Path.Combine(Application.temporaryCachePath, "NeonLevelChecks");
     private static readonly float[][] Takeoffs = {
-        new[]{4.9f,17.9f}, new[]{9.4f,26.2f,40f}, new[]{13.4f,34.8f},
-        new[]{.4f,48.3f}, new[]{.6f,23.2f,47.1f,73.6f}
+        new[]{3.3f,11.8f,28.4f,40.3f,48.3f},
+        new[]{9.4f,26.2f,40f},
+        new[]{13.4f,34.8f},
+        new[]{.4f,48.3f},
+        new[]{.6f,23.2f,47.1f,73.6f}
     };
     private static object Get(object target, string name) => target.GetType().GetField(name, Flags).GetValue(target);
     private static void Set(object target, string name, object value) => target.GetType().GetField(name, Flags).SetValue(target, value);

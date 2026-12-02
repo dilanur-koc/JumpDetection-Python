@@ -67,9 +67,10 @@ public static class PrototypeLevels
     private static Hazard Pad(float x, float y=-2,float width=1) => new Hazard(HazardType.BouncePad,x,y,width,.08f);
     private static Combo Segment(string name,ComboKind kind,float start,float end,int jumps,Hazard[] hazards,params Deck[] decks) => new Combo(name,kind,start,end,jumps,decks,hazards);
     private static readonly Level[] All = {
-        new Level("FIRST CONTACT","Clear the spikes, then enjoy your first free bounce.",1.03f,42,new[]{
-            Segment("SPIKE RUN",ComboKind.SpikeRun,2,23,2,new[]{Spike(6.6f),Spike(19.6f)}),
-            Segment("FIRST BOUNCE",ComboKind.PadIntro,27,38,0,new[]{Pad(30)})
+        new Level("FIRST CONTACT","Clear the spikes, ride the pad, then jump your way home.",1.03f,56,new[]{
+            Segment("SPIKE RUN",ComboKind.SpikeRun,0,18,2,new[]{Spike(5),Spike(13.5f)}),
+            Segment("FIRST ROOF",ComboKind.TrampolineLaunch,20,36,1,new[]{Pad(22),Spike(29.8f,-.8f)},new Deck(23.6f,35,-.8f)),
+            Segment("HOME STRETCH",ComboKind.SpikeRun,38,54,2,new[]{Spike(42),Spike(50)})
         },HazardType.Spikes,HazardType.BouncePad),
         new Level("NEON STEPS","Ride the pad onto the roof. Land, settle, then clear the laser.",1.08f,49,new[]{
             Segment("TRAMPOLINE LAUNCH",ComboKind.TrampolineLaunch,0,22,1,new[]{Pad(3),Spike(10.8f,-.8f)},new Deck(4.6f,20,-.8f)),
