@@ -38,7 +38,7 @@ public static class PrototypeLevelChecks
         new[]{3.3f,11.8f,28.4f,40.3f,48.3f},
         new[]{9.4f,17.4f,26.4f,34.9f,46.5f,55.2f},
         new[]{7.2f,15.5f,27.3f,37.8f,52.4f,60.4f},
-        new[]{.4f,48.3f},
+        new[]{.4f,17.5f,27.5f,46.8f,55.3f,63.3f,71.3f},
         new[]{.6f,23.2f,47.1f,73.6f}
     };
     private static object Get(object target, string name) => target.GetType().GetField(name, Flags).GetValue(target);

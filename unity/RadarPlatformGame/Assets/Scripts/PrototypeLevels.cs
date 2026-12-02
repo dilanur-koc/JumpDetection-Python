@@ -83,10 +83,10 @@ public static class PrototypeLevels
             Segment("CRUMBLE BRIDGE",ComboKind.CrumbleBridge,26,43,2,new[]{Spike(29),Tile(34.6f),Tile(36.2f),Tile(37.8f),Pit(39.4f,1.6f)}),
             Segment("PULSE RETURN",ComboKind.GateRhythm,45,66,2,new[]{Gate(47,-2,3),Saw(54),Moving(62)})
         },HazardType.PulseGate,HazardType.SawRoller,HazardType.CrumbleTile),
-        new Level("SKYLINE HOP","Step down, ride both pads, then jump the final gap.",1.18f,58,new[]{
-            Segment("FALLING STEPS",ComboKind.FallingSteps,-2,21,1,new[]{Tile(11.5f,3,-1)},new Deck(2,10,-.5f),new Deck(13,19,-1.4f)),
-            Segment("BOUNCE CHAIN",ComboKind.BounceChain,26,39,0,new[]{Pad(29),Pit(30.2f,2.4f),Pad(33,-2,1.8f),Pit(34.45f,1.9f)}),
-            Segment("GAP CROSSING",ComboKind.GapCrossing,46,54,1,new[]{Pit(50)})
+        new Level("SKYLINE HOP","Jump onto the steps, ride both pads and cross the broken skyline.",1.18f,81,new[]{
+            Segment("FALLING STEPS",ComboKind.FallingSteps,-2,30.5f,3,new[]{Pit(6,8),Tile(11.5f,3,-1),Spike(19.2f,-1.4f),Spike(29.2f)},new Deck(2,10,-.5f),new Deck(13,23,-1.4f)),
+            Segment("BOUNCE CHAIN",ComboKind.BounceChain,31.5f,50.5f,1,new[]{Pad(34),Pit(35.2f,2.4f),Pad(38,-2,1.8f),Pit(39.45f,1.9f),Spike(48.5f)}),
+            Segment("BROKEN SKYLINE",ComboKind.GapCrossing,52,79,3,new[]{Pit(57),Spike(65),Pit(73)})
         },HazardType.Gap,HazardType.CrumbleTile,HazardType.BouncePad),
         new Level("OVERDRIVE","Run under the drone. Cross the bridge and ride the final launch.",1.23f,84,new[]{
             Segment("DRONE TUNNEL",ComboKind.DroneTunnel,-5,6,1,new[]{new Hazard(HazardType.Drone,-2.5f,-2,.6f,.55f,3,0,.2f),Spike(2.2f)}),
