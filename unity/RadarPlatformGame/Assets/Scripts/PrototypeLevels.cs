@@ -67,6 +67,7 @@ public static class PrototypeLevels
     private static Hazard Pad(float x, float y=-2,float width=1) => new Hazard(HazardType.BouncePad,x,y,width,.08f);
     private static Combo Segment(string name,ComboKind kind,float start,float end,int jumps,Hazard[] hazards,params Deck[] decks) => new Combo(name,kind,start,end,jumps,decks,hazards);
     private static readonly Level[] All = {
+        // İlk grupta ritmi öğren; tek pedle kısa çatıya çık, son iki dikende tekrar uygula.
         new Level("FIRST CONTACT","Clear the spikes, ride the pad, then jump your way home.",1.03f,56,new[]{
             Segment("SPIKE RUN",ComboKind.SpikeRun,0,18,2,new[]{Spike(5),Spike(13.5f)}),
             Segment("FIRST ROOF",ComboKind.TrampolineLaunch,20,36,1,new[]{Pad(22),Spike(29.8f,-.8f)},new Deck(23.6f,35,-.8f)),
@@ -78,6 +79,7 @@ public static class PrototypeLevels
             // Çatının altında açık boşluk var; platformun altından yürüyerek geçilemez.
             Segment("ROOF RETURN",ComboKind.FallingSteps,45,64,2,new[]{Pit(55,14),new Hazard(56.8f,-1.2f)},new Deck(48,62,-1.2f))
         },HazardType.LaserFence),
+        // Kapı evreleri tur saatine bağlıdır; yeniden denemede aynı geçiş penceresi gelir.
         new Level("DOUBLE PULSE","Run through the gates, jump the saws and keep moving across the bridge.",1.13f,68,new[]{
             Segment("GATE RHYTHM",ComboKind.GateRhythm,-4,24,2,new[]{Gate(.7f),Saw(8.8f),Spike(17.2f)}),
             Segment("CRUMBLE BRIDGE",ComboKind.CrumbleBridge,26,43,2,new[]{Spike(29),Tile(34.6f),Tile(36.2f),Tile(37.8f),Pit(39.4f,1.6f)}),
@@ -88,10 +90,10 @@ public static class PrototypeLevels
             Segment("BOUNCE CHAIN",ComboKind.BounceChain,31.5f,50.5f,1,new[]{Pad(34),Pit(35.2f,2.4f),Pad(38,-2,1.8f),Pit(39.45f,1.9f),Spike(48.5f)}),
             Segment("BROKEN SKYLINE",ComboKind.GapCrossing,52,79,3,new[]{Pit(57),Spike(65),Pit(73)})
         },HazardType.Gap,HazardType.CrumbleTile,HazardType.BouncePad),
-        new Level("OVERDRIVE","Run under the drone. Cross the bridge and ride the final launch.",1.23f,84,new[]{
-            Segment("DRONE TUNNEL",ComboKind.DroneTunnel,-5,6,1,new[]{new Hazard(HazardType.Drone,-2.5f,-2,.6f,.55f,3,0,.2f),Spike(2.2f)}),
-            Segment("LONG CRUMBLE BRIDGE",ComboKind.CrumbleBridge,15,29,1,new[]{Tile(18.6f),Tile(20.2f),Tile(21.8f),Tile(23.4f),Pit(25.1f,1.8f)}),
-            Segment("FINAL MIX",ComboKind.FinalMix,34,81,2,new[]{Pad(37),Laser(48.7f,-.8f),Gate(64),Moving(75.3f)},new Deck(38.6f,60,-.8f))
+        new Level("OVERDRIVE","Stay low under the drone, cross the bridge and conquer the final roof.",1.23f,98,new[]{
+            Segment("DRONE TUNNEL",ComboKind.DroneTunnel,-5,20,3,new[]{new Hazard(HazardType.Drone,-2.5f,-2,.6f,.55f,3,0,.2f),Spike(2.2f),Spike(10.2f),Saw(18.2f)}),
+            Segment("LONG CRUMBLE BRIDGE",ComboKind.CrumbleBridge,22,48,3,new[]{Laser(26),Tile(31.6f),Tile(33.2f),Tile(34.8f),Tile(36.4f),Pit(38.1f,1.8f),Moving(45.2f)}),
+            Segment("FINAL MIX",ComboKind.FinalMix,50,96,3,new[]{Pad(53),Laser(64.7f,-.8f),Gate(78,-2,5),Moving(85.3f),Spike(93.3f)},new Deck(54.6f,74,-.8f))
         },HazardType.Drone)
     };
     public static int Count => All.Length;
