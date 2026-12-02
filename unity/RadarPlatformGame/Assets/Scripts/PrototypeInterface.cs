@@ -12,6 +12,8 @@ public sealed class PrototypeInterface : MonoBehaviour
     private Color accent, background;
     private Texture2D backdrop;
     private Texture2D menuShade;
+    private Texture2D mapDot;
+    private int mapFocus=1;
     private string userName = "", password = "";
     private bool registering, history, diagnostics, hadSession, showFps;
     private GUIStyle label, small, caption, heading, brand, brandShadow, menu, button, field, number;
@@ -34,11 +36,11 @@ public sealed class PrototypeInterface : MonoBehaviour
     private void Update()
     {
         if (account == null) return;
-        bool signedIn = account.IsAuthenticated;
+        bool signedIn = account.CanPlay;
         if (signedIn != hadSession)
         {
             hadSession = signedIn;
-            password = "";
+            password = ""; mapFocus=1;
             page = signedIn ? Page.Levels : Page.Home;
         }
         // R ile tur sıfırlandığında bölüm seçimine dönülür.
@@ -59,7 +61,7 @@ public sealed class PrototypeInterface : MonoBehaviour
         float width = Screen.width / scale, height = Screen.height / scale;
         try
         {
-            if (page == Page.Run && account.IsAuthenticated)
+            if (page == Page.Run && account.CanPlay)
             {
                 DrawHud(width, height);
                 if (!game.IsRunning) DrawResult(width, height);
@@ -153,10 +155,11 @@ public sealed class PrototypeInterface : MonoBehaviour
         Fill(play, new Color(0.2f, 0.09f, 0.35f, 0.65f));
         Fill(new Rect(play.x, play.y, 3, play.height), accent);
         if (MenuButton(new Rect(play.x + 18, play.y, play.width - 18, play.height), "PLAY  ›"))
-            page = account.IsAuthenticated ? Page.Levels : Page.Account;
-        if (MenuButton(new Rect(left, top + 316, 350, 46), "SETTINGS")) page = Page.Settings;
-        if (MenuButton(new Rect(left, top + 370, 350, 46), "HOW TO PLAY")) page = Page.Controls;
-        if (MenuButton(new Rect(left, top + 424, 350, 46), "QUIT")) Quit();
+            page = account.CanPlay ? Page.Levels : Page.Account;
+        if(!account.IsAuthenticated && MenuButton(new Rect(left,top+312,350,42),account.IsGuest ? "CONTINUE AS GUEST" : "PLAY AS GUEST")) { account.StartGuestSession(); page=Page.Levels; }
+        if (MenuButton(new Rect(left, top + 360, 350, 42), "SETTINGS")) page = Page.Settings;
+        if (MenuButton(new Rect(left, top + 408, 350, 42), "HOW TO PLAY")) page = Page.Controls;
+        if (MenuButton(new Rect(left, top + 456, 350, 42), "QUIT")) Quit();
     }
 
     // Kalın kart/gölge yerine resmin üstünde sade, saydam form.
@@ -196,39 +199,127 @@ public sealed class PrototypeInterface : MonoBehaviour
         return secret ? GUI.PasswordField(rect, value, '•', length, field) : GUI.TextField(rect, value, length, field);
     }
 
-    private void DrawLevels(float left, float width, float height)
+    private void DrawLevels(float left,float width,float height)
     {
-        float top = Mathf.Max(100, (height - 490) / 2);
-        GUI.enabled = !account.IsBusy;
-        if (TextButton(new Rect(left, top - 48, 120, 30), "‹  HOME")) page = Page.Home;
-        if (TextButton(new Rect(width - left - 120, top - 48, 120, 30), "SIGN OUT")) account.Logout();
-        GUI.enabled = true;
-        GUI.Label(new Rect(left, top, 650, 54), history ? "RECENT RUNS" : "SELECT A RUN", heading);
-        GUI.Label(new Rect(left, top + 68, 600, 30), account.User.userName + "  /  " + (history ? "Your latest five results." : "One signal. One jump at a time."), small);
-        GUI.enabled = !account.IsBusy;
-        if (history) DrawHistory(left, top + 140);
+        float top=Mathf.Max(100,(height-490)/2);
+        GUI.enabled=!account.IsBusy;
+        if(TextButton(new Rect(left,top-48,120,30),"‹  HOME")) page=Page.Home;
+        if(TextButton(new Rect(width-left-150,top-48,150,30),account.IsGuest ? "LEAVE GUEST" : "SIGN OUT")) account.Logout();
+        GUI.Label(new Rect(left,top,720,54),history ? "RECENT RUNS" : "ROOFTOP MAP",heading);
+        GUI.Label(new Rect(left,top+62,880,28),account.DisplayName+"  /  "+(history ? "Your latest five results." : "LEFT / RIGHT to explore. ENTER to start."),small);
+        if(history) DrawHistory(left,top+125);
         else
         {
-            // Sonraki bölümler henüz yapılmadı: seçilemez ve API'ye sonuç gönderemezler.
-            for (int i = 0; i < 5; i++)
+            HandleMapKeys();
+            for(int i=1;i<PrototypeLevels.Count;i++)
+                MapConnection(MapPoint(left,top,i),MapPoint(left,top,i+1),account.IsLevelUnlocked(i+1));
+            for(int i=1;i<=PrototypeLevels.Count;i++)
             {
-                Rect card = new Rect(left + i * 176, top + 138, 160, 170);
-                bool available = i == 0;
-                Fill(card, new Color(0.02f, 0.05f, 0.08f, available ? 0.5f : 0.28f));
-                Fill(new Rect(card.x, card.y, card.width, available ? 2 : 1), available ? accent : new Color(0.6f, 0.75f, 0.85f, 0.16f));
-                GUI.Label(new Rect(card.x + 16, card.y + 14, 120, 58), (i + 1).ToString("00"), heading);
-                GUI.Label(new Rect(card.x + 16, card.y + 93, 132, 45), available ? "FIRST CONTACT" : "COMING SOON", caption);
-                GUI.Label(new Rect(card.x + 16, card.y + 138, 132, 20), available ? "READY TO PLAY" : "IN DEVELOPMENT", caption);
+                Vector2 point=MapPoint(left,top,i);
+                bool unlocked=account.IsLevelUnlocked(i),completed=account.IsLevelCompleted(i),selected=mapFocus==i;
+                Color color=completed ? new Color(.7f,1,.3f) : unlocked ? accent : new Color(.45f,.38f,.56f);
+                Rect node=new Rect(point.x-26,point.y-26,52,52);
+                if(selected) Fill(new Rect(point.x-34,point.y+31,68,2),color);
+                Color previous=GUI.color; GUI.color=color; GUI.DrawTexture(node,MapDot()); GUI.color=previous;
+                GUI.Label(new Rect(point.x-11,point.y-15,40,32),i.ToString("00"),label);
+                GUI.Label(new Rect(point.x-60,point.y-55,120,22),completed ? "COMPLETED" : unlocked ? "UNLOCKED" : "LOCKED",caption);
+                string legend=i switch {1=>"SPIKES / PAD",2=>"LAUNCH / LASER",3=>"GATE / BRIDGE",4=>"STEPS / CHAIN",_=>"TUNNEL / FINAL"};
+                GUI.Label(new Rect(point.x-70,point.y+48,166,20),legend,caption);
+                if(GUI.Button(node,GUIContent.none,GUIStyle.none)) FocusLevel(i);
             }
-            int selection = GUI.Toolbar(new Rect(left, top + 340, 620, 40), game.SourceSelection, inputNames, button);
-            if (selection != game.SourceSelection) game.SelectSource(selection);
-            GUI.Label(new Rect(left, top + 392, 850, 38), SourceHint(), small);
-            if (ActionButton(new Rect(left, top + 445, 250, 46), "START RUN")) { game.RetryRun(); page = Page.Run; }
+            var level=PrototypeLevels.Get(mapFocus);
+            GUI.Label(new Rect(left,top+285,620,32),mapFocus.ToString("00")+" / "+level.Name,label);
+            GUI.Label(new Rect(left,top+317,600,22),"REQUIRED JUMPS / "+level.RequiredJumps+"  ·  FREE BOUNCES SEPARATE",caption);
+            int best=account.BestScore(mapFocus);
+            int legacy=account.LegacyBestScore(mapFocus);
+            GUI.Label(new Rect(left+650,top+280,320,22),"NEW COURSE BEST / "+(best>0 ? best.ToString() : "—"),caption);
+            GUI.Label(new Rect(left+650,top+306,320,22),"LEGACY BEST / "+(legacy>0 ? legacy.ToString() : "—"),caption);
+            GUI.Label(new Rect(left,top+341,940,24),level.Hint,caption);
+            int source=GUI.Toolbar(new Rect(left,top+370,620,38),game.SourceSelection,inputNames,button);
+            if(source!=game.SourceSelection) game.SelectSource(source);
+            GUI.Label(new Rect(left,top+414,930,34),SourceHint(),caption);
+            GUI.enabled=!account.IsBusy && account.IsLevelUnlocked(mapFocus);
+            if(ActionButton(new Rect(left,top+455,250,44),account.IsLevelUnlocked(mapFocus) ? "START RUN / "+mapFocus.ToString("00") : "COMPLETE PREVIOUS RUN")) StartSelectedLevel();
         }
-        if (TextButton(new Rect(left + 290, top + 452, 170, 32), history ? "SELECT A RUN" : "RECENT RUNS")) history = !history;
-        if (history && TextButton(new Rect(left + 490, top + 452, 120, 32), "REFRESH")) account.Refresh();
-        GUI.enabled = true;
-        GUI.Label(new Rect(left, top + 510, 880, 42), account.Message, small);
+        GUI.enabled=!account.IsBusy;
+        if(TextButton(new Rect(left+285,top+460,170,32),history ? "MAP" : "RECENT RUNS")) history=!history;
+        if(account.IsAuthenticated && TextButton(new Rect(left+480,top+460,120,32),"REFRESH")) account.Refresh();
+        GUI.enabled=true;
+        GUI.Label(new Rect(left,top+514,930,40),account.Message,caption);
+    }
+    private void FocusLevel(int number)
+    {
+        mapFocus=Mathf.Clamp(number,1,PrototypeLevels.Count);
+        if(account.IsLevelUnlocked(mapFocus)) game.SelectLevel(mapFocus);
+    }
+    private void StartSelectedLevel()
+    {
+        if(!account.IsLevelUnlocked(mapFocus) || !game.SelectLevel(mapFocus)) return;
+        game.RetryRun(); if(game.HasStarted) page=Page.Run;
+    }
+    private void HandleMapKeys()
+    {
+        Event e=Event.current;
+        if(account.IsBusy || e.type!=EventType.KeyDown) return;
+        if(e.keyCode==KeyCode.LeftArrow) FocusLevel(mapFocus-1);
+        else if(e.keyCode==KeyCode.RightArrow) FocusLevel(mapFocus+1);
+        else if(e.keyCode==KeyCode.Return || e.keyCode==KeyCode.KeypadEnter) StartSelectedLevel();
+        else return;
+        e.Use();
+    }
+    // Sade harita: aynı hizada beş düğüm, ok ve simge kalabalığı yok.
+    private static Vector2 MapPoint(float left,float top,int number) => new Vector2(left+75+(number-1)*184,top+175);
+    private static void MapConnection(Vector2 from,Vector2 to,bool unlocked)
+    {
+        Vector2 direction=(to-from).normalized;
+        Vector2 start=from+direction*32,end=to-direction*32;
+        Color color=unlocked ? new Color(.2f,.95f,.9f,.8f) : new Color(.55f,.4f,.7f,.32f);
+        float length=Vector2.Distance(start,end);
+        if(unlocked) MapLine(start,end,color,3);
+        else for(float d=0;d<length;d+=16) MapLine(start+direction*d,start+direction*Mathf.Min(d+8,length),color,2);
+    }
+    private Texture2D MapDot()
+    {
+        if(mapDot!=null) return mapDot;
+        const int size=64; var colors=new Color[size*size];
+        for(int y=0;y<size;y++) for(int x=0;x<size;x++)
+        {
+            float radius=Vector2.Distance(new Vector2(x,y),Vector2.one*31.5f);
+            colors[y*size+x]=radius<28 ? new Color(1,1,1,radius>25 ? .9f : .18f) : Color.clear;
+        }
+        mapDot=new Texture2D(size,size,TextureFormat.RGBA32,false); mapDot.SetPixels(colors); mapDot.Apply(false,true); return mapDot;
+    }
+    private static void MapLine(Vector2 start,Vector2 end,Color color,float thickness=2)
+    {
+        Matrix4x4 matrix=GUI.matrix;
+        // Yerel dönüşü mevcut ekran ölçeğinin sağına uygula; 1080p'de pivot iki kez ölçeklenmesin.
+        GUI.matrix=matrix*Matrix4x4.TRS(new Vector3(start.x,start.y,0),
+            Quaternion.Euler(0,0,Mathf.Atan2(end.y-start.y,end.x-start.x)*Mathf.Rad2Deg),Vector3.one);
+        Fill(new Rect(0,-thickness/2,Vector2.Distance(start,end),thickness),color);
+        GUI.matrix=matrix;
+    }
+    private static void MapIcon(Vector2 p,PrototypeLevels.HazardType type,Color color)
+    {
+        if(type==PrototypeLevels.HazardType.Spikes)
+        { MapLine(p+new Vector2(-9,7),p+new Vector2(0,-7),color); MapLine(p+new Vector2(0,-7),p+new Vector2(9,7),color); }
+        else if(type==PrototypeLevels.HazardType.Gap)
+        { MapLine(p+new Vector2(-11,-4),p+new Vector2(-4,-4),color); MapLine(p+new Vector2(4,-4),p+new Vector2(11,-4),color); MapLine(p+new Vector2(-4,-4),p+new Vector2(-4,5),color); }
+        else if(type==PrototypeLevels.HazardType.SawRoller)
+        {
+            for(int i=0;i<12;i++)
+            { float a=i*Mathf.PI/6,b=(i+1)*Mathf.PI/6; MapLine(p+new Vector2(Mathf.Cos(a),Mathf.Sin(a))*9,p+new Vector2(Mathf.Cos(b),Mathf.Sin(b))*9,color); }
+            MapLine(p-Vector2.up*5,p+Vector2.up*5,color);
+        }
+        else if(type==PrototypeLevels.HazardType.Drone)
+        { MapLine(p+Vector2.left*10,p+Vector2.up*7,color); MapLine(p+Vector2.up*7,p+Vector2.right*10,color); MapLine(p+Vector2.right*10,p-Vector2.up*7,color); MapLine(p-Vector2.up*7,p+Vector2.left*10,color); }
+        else
+        {
+            MapLine(p+new Vector2(-9,-7),p+new Vector2(-9,7),color); MapLine(p+new Vector2(9,-7),p+new Vector2(9,7),color);
+            MapLine(p+Vector2.left*9,p+Vector2.right*9,color);
+            if(type==PrototypeLevels.HazardType.PulseGate) MapLine(p-Vector2.up*7,p+Vector2.up*7,color);
+            if(type==PrototypeLevels.HazardType.CrumbleTile) MapLine(p+new Vector2(-5,7),p+new Vector2(3,-7),color);
+            if(type==PrototypeLevels.HazardType.BouncePad) MapLine(p+new Vector2(-7,2),p+new Vector2(0,-5),color);
+        }
     }
 
     private string SourceHint()
@@ -243,8 +334,8 @@ public sealed class PrototypeInterface : MonoBehaviour
     // HUD tamamen saydamdır. İlerleme çizgisi, yüzdelik gösterge ve geniş üst kart yoktur.
     private void DrawHud(float width, float height)
     {
-        GUI.Label(new Rect(36, 28, 270, 26), "01  /  FIRST CONTACT", caption);
-        GUI.Label(new Rect(36, 56, 270, 24), account.User.userName, small);
+        GUI.Label(new Rect(36, 28, 330, 26), game.LevelNumber.ToString("00") + "  /  " + game.LevelName, caption);
+        GUI.Label(new Rect(36, 56, 270, 24), account.DisplayName, small);
         GUI.enabled = !account.IsBusy;
         if (game.IsRunning && TextButton(new Rect(width - 328, 26, 90, 30), "RETRY")) game.RetryRun();
         if (TextButton(new Rect(width - 225, 26, 90, 30), "MENU")) { game.ReturnToLobby(); page = Page.Levels; }
@@ -263,21 +354,23 @@ public sealed class PrototypeInterface : MonoBehaviour
 
     private void DrawResult(float width, float height)
     {
-        float left = (width - 530) / 2, top = (height - 240) / 2;
-        Fill(new Rect(left - 28, top - 22, 586, 280), new Color(0.015f, 0.025f, 0.055f, 0.72f));
-        GUI.Label(new Rect(left, top, 530, 50), game.Progress >= 1 ? "RUN COMPLETE" : "TRY AGAIN", heading);
-        GUI.Label(new Rect(left, top + 66, 530, 30), "SCORE  " + game.Score + "     /     JUMPS  " + game.JumpCount, small);
+        float left = (width - 530) / 2, top = (height - 300) / 2;
+        Fill(new Rect(left - 28, top - 22, 586, 350), new Color(0.015f, 0.025f, 0.055f, 0.72f));
+        bool completed = game.ResultText == "Finish reached!";
+        GUI.Label(new Rect(left, top, 530, 50), completed ? (game.LevelNumber == PrototypeLevels.Count ? "FINAL RUN COMPLETE" : "RUN COMPLETE") : "TRY AGAIN", heading);
+        GUI.Label(new Rect(left, top + 66, 530, 30), "SCORE  " + game.Score + "   /   JUMPS  " + game.JumpCount + "   /   PADS  " + game.PadBounces, small);
         GUI.Label(new Rect(left, top + 104, 530, 28), game.ResultText, small);
-        GUI.Label(new Rect(left, top + 136, 530, 32), game.IsCameraPractice ? "Camera practice · score for this run" : account.Message, small);
+        GUI.Label(new Rect(left, top + 136, 530, 32), account.Message, small);
         GUI.enabled = !account.IsBusy;
         if (ActionButton(new Rect(left, top + 174, 245, 44), "RETRY")) game.RetryRun();
-        if (TextButton(new Rect(left + 275, top + 180, 245, 32), "SELECT A RUN")) { game.ReturnToLobby(); page = Page.Levels; }
+        if (TextButton(new Rect(left + 275, top + 180, 245, 32), "MAP")) { game.ReturnToLobby(); page = Page.Levels; }
+        if (game.CanAdvance && ActionButton(new Rect(left, top + 236, 530, 44), "NEXT / MAP  /  " + (game.LevelNumber + 1).ToString("00"))) { game.NextLevel(); mapFocus=game.LevelNumber; page=Page.Levels; history=false; }
         GUI.enabled = true;
     }
 
     private void DrawHistory(float left, float top)
     {
-        GUI.Label(new Rect(left, top, 840, 24), "DATE                              SCORE                  TIME                   RESULT", caption);
+        GUI.Label(new Rect(left, top, 920, 24), "DATE / LEVEL                      SCORE                  TIME                   RESULT / COURSE", caption);
         if (account.Results.Length == 0) GUI.Label(new Rect(left, top + 45, 800, 30), "No runs yet. Your first result will appear here.", small);
         for (int i = 0; i < account.Results.Length && i < 5; i++)
         {
@@ -286,10 +379,11 @@ public sealed class PrototypeInterface : MonoBehaviour
             string stamp = DateTime.TryParse(result.createdAtUtc, CultureInfo.InvariantCulture,
                 DateTimeStyles.RoundtripKind, out date) ? date.ToLocalTime().ToString("dd MMM  HH:mm", CultureInfo.InvariantCulture) : "—";
             float y = top + 42 + i * 34;
-            GUI.Label(new Rect(left, y, 220, 28), stamp, small);
+            GUI.Label(new Rect(left, y, 230, 28), stamp + " / " + result.levelNumber.ToString("00"), small);
             GUI.Label(new Rect(left + 240, y, 130, 28), result.score.ToString(), small);
             GUI.Label(new Rect(left + 420, y, 130, 28), (result.durationMs / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " s", small);
-            GUI.Label(new Rect(left + 600, y, 220, 28), result.completed ? "COMPLETE" : "NOT COMPLETED", small);
+            GUI.Label(new Rect(left + 600, y, 300, 28), (result.completed ? "COMPLETE" : "NOT COMPLETED")
+                +(result.courseVersion<PrototypeLevels.CourseVersion ? " / LEGACY" : " / NEW"), small);
         }
     }
 
@@ -390,5 +484,6 @@ public sealed class PrototypeInterface : MonoBehaviour
     private void OnDestroy()
     {
         if (menuShade != null) Destroy(menuShade);
+        if (mapDot != null) Destroy(mapDot);
     }
 }

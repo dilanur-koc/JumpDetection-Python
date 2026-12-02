@@ -61,8 +61,19 @@ public sealed class PrototypeCharacter : MonoBehaviour
         get
         {
             if (actorCollider == null || surfaces == null) return false;
+            Bounds actor=actorCollider.bounds;
             foreach (Collider2D surface in surfaces)
-                if (surface != null && actorCollider.IsTouching(surface)) return true;
+            {
+                if(surface==null || !surface.enabled) continue;
+                Bounds deck=surface.bounds;
+                // Çukurun dik yan duvarına temas, ayakların zeminde olduğu anlamına gelmez.
+                if(actor.min.y>=deck.max.y-.12f && actorCollider.IsTouching(surface)) return true;
+                // Bitişik köprü parçaları arasında fizik temas önbelleği bir kare boşalabilir.
+                // Ayak hizasındaki kesintisiz destek korunur; boşluk veya yan duvar destek sayılmaz.
+                float overlap=Mathf.Min(actor.max.x,deck.max.x)-Mathf.Max(actor.min.x,deck.min.x);
+                float foot=actor.min.y-deck.max.y;
+                if(overlap>.04f && foot>=-.025f && foot<=.04f && body.linearVelocity.y<=.05f) return true;
+            }
             return false;
         }
     }

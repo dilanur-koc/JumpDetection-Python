@@ -16,15 +16,39 @@ dotnet run --launch-profile http
 3. `http://localhost:5269/api/health` ile API/SQL bağlantısını kontrol et.
 4. Unity Hub → Add project from disk → `RadarPlatformGame` klasörünü seç.
 5. `Assets/Scenes/Prototype.unity` sahnesini aç; gerekirse **Radar → Oyun sahnesini ac veya olustur** kullan.
-6. Play → Play → Sign in → Select a run → giriş kaynağı → Start run.
+6. Play → Play → Sign in (veya Play as Guest) → Rooftop Map → açık düğüm → giriş kaynağı → Start run.
 
 Kare otomatik ilerler. Keyboard: Space zıplama, R bölüm seçimine dönüş.
 Üç saniyelik geri sayımın ardından klavye turu başlar. Simülasyon, radar ve kamera
-turlarında kare ilk uygulanabilir zıplamayı bekler. 01 oynanabilir. 02–05 geliştirme aşamasındadır.
+turlarında kare ilk uygulanabilir zıplamayı bekler. 01–05 harita üzerinden sırayla açılır.
+RETRY aynı bölümü sıfırlar; başarılı turdan sonra NEXT haritaya döner ve sonraki düğümü seçer.
+Sol/sağ ok düğüm seçer, Enter açık bölümü başlatır; fare de desteklenir.
+
+## Bölümler ve zorluk
+
+| Bölüm | Kombinasyonlar | Hız | Zorunlu zıplama | Ped | Bitiş X |
+| --- | --- | --- | --- | --- | --- |
+| 01 FIRST CONTACT | Spike Run + First Roof + Home Stretch | 1.03 | 5 | 1 | 56 |
+| 02 NEON STEPS | Trampoline Launch + Laser Crossing + Roof Return | 1.08 | 6 | 1 | 66 |
+| 03 DOUBLE PULSE | Gate Rhythm + Crumble Bridge + Pulse Return | 1.13 | 6 | 0 | 68 |
+| 04 SKYLINE HOP | Falling Steps + Bounce Chain + Broken Skyline | 1.18 | 7 | 2 | 81 |
+| 05 OVERDRIVE | Drone Tunnel + Long Crumble Bridge + Final Mix | 1.23 | 9 | 1 | 98 |
+
+`PrototypeLevels.cs` platform koordinatlarını, engel dizilerini, bitiş ve hız çarpanını tutar.
+`JumpPrototype.cs` seçilen kombinasyonlardan parkuru kurar. moveSpeed=3.25, jumpSpeed=11.5,
+yerçekimi çarpanı=2.5, kamera hava hızı çarpanı=1.2 korunur.
+Tablodaki zorunlu sayılar başlangıç hareketini ve otomatik pedleri içermez.
+İnişten sonra ek bekleme yoktur; ilk zemin temasında yeni zıplama uygulanabilir.
+Pedden sonraki ilk oyuncu zıplaması da bekletilmez; pedler tur başlamadan çalışmaz.
+Hesapla oynarken kamera dahil dört kaynağın sonuçları gerçek bölüm numarasıyla kaydedilir.
+Misafir sonuçları oturumluk kalır. LEGACY BEST ve NEW COURSE BEST ayrı tutulur.
+Ayrıntılar: [güncel yoğun parkurlar ve doğrulama](../docs/2026-12-02-dense-courses.md).
 
 ## Dosyalar
 
 - `Assets/Scripts/JumpPrototype.cs`: sahne, fizik, hız, kamera, UDP ve tur sonucu.
+- `Assets/Scripts/PrototypeLevels.cs`: beş parkurun platform/engel, hız ve bitiş verileri.
+- `Assets/Scripts/NeonHazard.cs`: türlerin çarpışma kuralları, tur saati, hareket ve çökme durumları.
 - `Assets/Scripts/PrototypeCharacter.cs`: kare görseli ve görsel dönüş.
 - `Assets/Scripts/NeonStage.cs`: neon şehir, platform ışıkları, iz ve zıplama/iniş efektleri.
 - `Assets/Scripts/PrototypeInterface.cs`: statik ana menü, saydam form, bölüm seçimi, geçmiş ve HUD.
@@ -36,6 +60,13 @@ turlarında kare ilk uygulanabilir zıplamayı bekler. 01 oynanabilir. 02–05 g
   Üretim aracı ve görsel istemi: `docs/art/neon-city-backdrop-prompt.txt` (depo kökünden).
 - `Assets/Resources/ScreenSpotlight2D.shader`: yalnız zeminin yerel aydınlatılması.
 - `Assets/Editor/PrototypeSceneSetup.cs`: Radar menüsü ve sahne kurulumu.
+- `Assets/Editor/PrototypeLevelChecks.cs`: ayrı test projesinde gerçek Unity 2D fiziğiyle
+  beş bölüm × dört giriş akışını, her planlı zıplamanın çıkarıldığı 66 negatif turu,
+  platform inişlerini, RETRY/NEXT RUN ve sonuç JSON'unu sınar.
+  Kamera/radar olayları testte üretilir; fiziksel algılama veya gerçek SQL hesabı kullanılmaz.
+- `Assets/Editor/ComboSimulatorChecks.cs`: önceki parkurun sürekli `--interval 1.0`
+  CLI denemesidir; yeni yerleşimde bölüm bitirme doğrulaması olarak kullanılmadı.
+  Güncel kabul kontrolü `PrototypeLevelChecks.Run` içindedir.
 
 ## Python girdileri
 

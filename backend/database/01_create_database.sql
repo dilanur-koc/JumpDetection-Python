@@ -36,7 +36,7 @@ BEGIN TRY
             Score INT NOT NULL CONSTRAINT CK_GameResults_Score CHECK (Score >= 0),
             DurationMs INT NOT NULL CONSTRAINT CK_GameResults_DurationMs CHECK (DurationMs >= 0),
             InputSource VARCHAR(16) NOT NULL CONSTRAINT CK_GameResults_InputSource
-                CHECK (InputSource IN ('keyboard', 'simulator', 'radar')),
+                CHECK (InputSource IN ('keyboard', 'simulator', 'radar', 'camera')),
             Completed BIT NOT NULL,
             CreatedAtUtc DATETIME2(3) NOT NULL CONSTRAINT DF_GameResults_CreatedAtUtc DEFAULT SYSUTCDATETIME()
         );
@@ -57,6 +57,20 @@ BEGIN TRY
         );
     END;
 
+    -- Mevcut kuruluma veri silmeden uygulanan bölüm haritası genişletmesi.
+    IF COL_LENGTH(N'dbo.UserProgress', N'BestScore') IS NULL
+        ALTER TABLE dbo.UserProgress ADD BestScore INT NOT NULL CONSTRAINT DF_UserProgress_BestScore DEFAULT 0;
+    IF OBJECT_ID(N'dbo.CK_GameResults_InputSource', N'C') IS NOT NULL
+        ALTER TABLE dbo.GameResults DROP CONSTRAINT CK_GameResults_InputSource;
+    ALTER TABLE dbo.GameResults WITH CHECK ADD CONSTRAINT CK_GameResults_InputSource
+        CHECK (InputSource IN ('keyboard', 'simulator', 'radar', 'camera'));
+
+
+IF COL_LENGTH(N'dbo.UserProgress',N'NewCourseBestScore') IS NULL
+    ALTER TABLE dbo.UserProgress ADD NewCourseBestScore INT NOT NULL CONSTRAINT DF_UserProgress_NewCourseBestScore DEFAULT 0;
+IF COL_LENGTH(N'dbo.GameResults',N'CourseVersion') IS NULL
+    ALTER TABLE dbo.GameResults ADD CourseVersion INT NOT NULL CONSTRAINT DF_GameResults_CourseVersion DEFAULT 1;
+
     COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
@@ -74,7 +88,8 @@ CREATE OR ALTER PROCEDURE dbo.SaveGameResult
     @Score INT,
     @DurationMs INT,
     @InputSource VARCHAR(16),
-    @Completed BIT
+    @Completed BIT,
+    @CourseVersion INT = 1
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -99,9 +114,9 @@ BEGIN
             THROW 50001, N'Kullanici bulunamadi.', 1;
 
         INSERT INTO dbo.GameResults
-            (UserId, LevelNumber, Score, DurationMs, InputSource, Completed)
+            (UserId, LevelNumber, Score, DurationMs, InputSource, Completed, CourseVersion)
         VALUES
-            (@UserId, @LevelNumber, @Score, @DurationMs, @InputSource, @Completed);
+            (@UserId, @LevelNumber, @Score, @DurationMs, @InputSource, @Completed, @CourseVersion);
 
         DECLARE @ResultId BIGINT = CONVERT(BIGINT, SCOPE_IDENTITY());
 
@@ -118,13 +133,18 @@ BEGIN
         -- Daha once tamamlanan bolum, sonraki basarisiz denemeyle kilitlenmez.
         UPDATE dbo.UserProgress
         SET IsCompleted = CASE WHEN @Completed = 1 THEN 1 ELSE IsCompleted END,
+            -- Eski skor alanı yeni parkur tarafından değiştirilmez.
+            BestScore = CASE WHEN @CourseVersion = 1 AND @Score > BestScore THEN @Score ELSE BestScore END,
+            NewCourseBestScore = CASE WHEN @CourseVersion = 2 AND @Score > NewCourseBestScore THEN @Score ELSE NewCourseBestScore END,
             UpdatedAtUtc = SYSUTCDATETIME()
         WHERE UserId = @UserId AND LevelNumber = @LevelNumber;
 
         IF @@ROWCOUNT = 0
         BEGIN
-            INSERT INTO dbo.UserProgress (UserId, LevelNumber, IsCompleted)
-            VALUES (@UserId, @LevelNumber, @Completed);
+            INSERT INTO dbo.UserProgress (UserId, LevelNumber, IsCompleted, BestScore, NewCourseBestScore)
+            VALUES (@UserId, @LevelNumber, @Completed,
+                CASE WHEN @CourseVersion = 1 THEN @Score ELSE 0 END,
+                CASE WHEN @CourseVersion = 2 THEN @Score ELSE 0 END);
         END;
 
         COMMIT TRANSACTION;

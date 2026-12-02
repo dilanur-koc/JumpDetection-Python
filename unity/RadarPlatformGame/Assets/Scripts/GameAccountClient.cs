@@ -14,10 +14,11 @@ public sealed class GameAccountClient : MonoBehaviour
     {
         public long id;
         public int levelNumber, score, durationMs;
+        public int courseVersion = 1;
         public string inputSource, createdAtUtc;
         public bool completed;
     }
-    [Serializable] public sealed class Progress { public int levelNumber; public bool isCompleted; public string updatedAtUtc; }
+    [Serializable] public sealed class Progress { public int levelNumber, bestScore, legacyBestScore; public bool isCompleted; public string updatedAtUtc; }
     [Serializable] private sealed class Credentials { public string userName, password; }
     [Serializable] private sealed class TokenReply { public string accessToken; public long expiresIn; }
     [Serializable] private sealed class ResultList { public GameResult[] items; }
@@ -25,6 +26,7 @@ public sealed class GameAccountClient : MonoBehaviour
     [Serializable] private sealed class NewResult
     {
         public int levelNumber, score, durationMs;
+        public int courseVersion = PrototypeLevels.CourseVersion;
         public string inputSource;
         public bool completed;
     }
@@ -33,6 +35,9 @@ public sealed class GameAccountClient : MonoBehaviour
     public Profile User { get; private set; }
     public GameResult[] Results { get; private set; } = new GameResult[0];
     public Progress[] Levels { get; private set; } = new Progress[0];
+    public bool IsGuest { get; private set; }
+    public bool CanPlay => IsAuthenticated || IsGuest;
+    public string DisplayName => IsAuthenticated ? User.userName : "Guest";
     public bool IsBusy { get; private set; }
     public string Message { get; private set; } = "Sign in or create an account.";
     public bool IsAuthenticated => User != null && accessToken != null && DateTime.UtcNow < expiresAtUtc;
@@ -129,10 +134,12 @@ public sealed class GameAccountClient : MonoBehaviour
 
     // Skor şimdilik ilerleme yüzdesinden üretilir. Kullanıcı ID'sini sunucu token'dan bulur.
     // POST otomatik tekrarlanmaz. Yanıt kaybolursa aynı turun iki kez eklenmesi önlenir.
-    public void SaveRound(int score, int durationMs, string source, bool completed)
+    public void SaveRound(int levelNumber, int score, int durationMs, string source, bool completed)
     {
-        if (!IsAuthenticated || IsBusy) return;
-        var result = new NewResult { levelNumber = 1, score = score, durationMs = durationMs, inputSource = source, completed = completed };
+        if (!CanPlay || IsBusy || levelNumber < 1 || levelNumber > PrototypeLevels.Count) return;
+        if(IsGuest) { RecordGuest(levelNumber,score,durationMs,source,completed); return; }
+        // Menüde seçilen gerçek bölüm numarası gönderilir; bütün turlar artık 01'e yazılmaz.
+        var result = new NewResult { levelNumber = levelNumber, score = score, durationMs = durationMs, inputSource = source, completed = completed };
         StartCoroutine(SaveRoutine(result));
     }
 
@@ -156,6 +163,31 @@ public sealed class GameAccountClient : MonoBehaviour
         finally { IsBusy = false; }
     }
 
+    public void StartGuestSession()
+    {
+        if(IsBusy || IsAuthenticated || IsGuest) return;
+        ClearSession(); IsGuest=true; Message="Guest session · progress lasts until you leave.";
+    }
+    public bool IsLevelCompleted(int number)
+    { foreach(var level in Levels) if(level.levelNumber==number) return level.isCompleted; return false; }
+    public bool IsLevelUnlocked(int number) => number>=1 && number<=PrototypeLevels.Count && (number==1 || IsLevelCompleted(number-1));
+    public int BestScore(int number)
+    { foreach(var level in Levels) if(level.levelNumber==number) return level.bestScore; return 0; }
+    public int LegacyBestScore(int number)
+    { foreach(var level in Levels) if(level.levelNumber==number) return level.legacyBestScore; return 0; }
+    private void RecordGuest(int number,int score,int duration,string source,bool completed)
+    {
+        var levels=new System.Collections.Generic.List<Progress>(Levels);
+        var progress=levels.Find(p=>p.levelNumber==number);
+        if(progress==null) { progress=new Progress{levelNumber=number}; levels.Add(progress); }
+        progress.isCompleted|=completed; progress.bestScore=Math.Max(progress.bestScore,score);
+        progress.updatedAtUtc=DateTime.UtcNow.ToString("O"); Levels=levels.ToArray();
+        var results=new System.Collections.Generic.List<GameResult>(Results);
+        results.Insert(0,new GameResult{levelNumber=number,score=score,durationMs=duration,courseVersion=PrototypeLevels.CourseVersion,inputSource=source,completed=completed,createdAtUtc=DateTime.UtcNow.ToString("O")});
+        if(results.Count>5) results.RemoveRange(5,results.Count-5);
+        Results=results.ToArray(); Message="Guest result · saved for this session only.";
+    }
+
     public void Logout()
     {
         if (IsBusy) return;
@@ -165,6 +197,7 @@ public sealed class GameAccountClient : MonoBehaviour
 
     private void ClearSession()
     {
+        IsGuest=false;
         accessToken = null;
         User = null;
         Results = new GameResult[0];

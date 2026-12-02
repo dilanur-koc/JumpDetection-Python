@@ -12,6 +12,15 @@ Geliştirme sırasında bu terminal açık kalır; kapatmak API'yi durdurur.
 
 İlk kurulumda SQL Server üzerinde `database/01_create_database.sql` dosyasının tamamını
 SSMS'te çalıştırın. Mevcut yerel veritabanı için yeniden oluşturma gerekmez.
+Mevcut kurulumda `database/02_world_map.sql` bir kez çalıştırılır (tekrarı güvenlidir):
+`UserProgress.BestScore` ve kamera kaynak desteğini ekler; hesapları ve sonuçları silmez.
+En iyi skor ilerleme kaydında korunur; son beş sonuç sınırından etkilenmez.
+Geçmişte temizlenmiş skorlar geri getirilemez; geçiş yalnız halen saklanan sonuçları geri doldurur.
+Kombinasyon düzeni için mevcut kurulumda ardından `database/03_combo_course_scores.sql` uygulanır.
+`BestScore` eski skor olarak korunur; yeni `NewCourseBestScore` ayrı tutulur.
+Yeni istemci `courseVersion: 2` gönderir. Eski sonuçlar sürüm 1 olarak kalır;
+son beş sonuç kuralı ve tamamlanmış bölüm ilerlemesi korunur.
+İlerleme yanıtında `bestScore` yeni parkur, `legacyBestScore` önceki parkurdur.
 `appsettings.json`, Windows kimlik doğrulamasıyla `localhost/RadarPlatformGameDb` kullanır.
 Başka sunucu için `ConnectionStrings__GameDatabase` ortam değişkeniyle geçersiz kılınabilir.
 Gerçek bağlantı şifrelerini kaynak dosyalarına yazmayın.

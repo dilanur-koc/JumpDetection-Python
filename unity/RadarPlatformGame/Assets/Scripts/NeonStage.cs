@@ -16,6 +16,7 @@ public sealed class NeonStage : MonoBehaviour
     private Rigidbody2D actor;
     private PrototypeCharacter character;
     private Transform city;
+    private Transform sky;
     private TrailRenderer trail;
     private ParticleSystem sparks;
     private Texture2D skyTexture;
@@ -25,6 +26,8 @@ public sealed class NeonStage : MonoBehaviour
     private Texture2D hazardTexture;
     private Sprite hazardSprite;
     private VolumeProfile glowProfile;
+    private readonly Dictionary<PrototypeLevels.HazardType,Sprite> hazardArt = new Dictionary<PrototypeLevels.HazardType,Sprite>();
+    private IReadOnlyList<Vector2> roofSegments;
     private bool wasGrounded = true;
     private int nextPulse;
     private readonly Pulse[] pulses = new Pulse[8];
@@ -45,8 +48,10 @@ public sealed class NeonStage : MonoBehaviour
 
     public void Initialize(Sprite sprite, Material material, Camera camera, Rigidbody2D player,
         PrototypeCharacter playerCharacter, IReadOnlyList<Collider2D> platforms, IReadOnlyList<Collider2D> obstacles,
-        float finishX)
+        float finishX, IReadOnlyList<NeonHazard> hazards=null, IReadOnlyList<Vector2> segments=null,
+        IReadOnlyList<PrototypeLevels.Combo> combos=null)
     {
+        roofSegments=segments;
         square = sprite;
         sharedMaterial = material;
         view = camera;
@@ -55,6 +60,8 @@ public sealed class NeonStage : MonoBehaviour
         CreateSky();
         CreateCity();
         CreateCourseLights(platforms, obstacles, finishX);
+        if(hazards!=null) foreach(var hazard in hazards) CreateHazardVisual(hazard);
+        if(combos!=null) CreateComboHints(combos);
         CreateEffects();
         CreateNeonGlow();
     }
@@ -111,9 +118,10 @@ public sealed class NeonStage : MonoBehaviour
         skyTexture.SetPixels(pixels);
         skyTexture.Apply(false, true);
         skySprite = Sprite.Create(skyTexture, new Rect(0, 0, 1, height), Vector2.one * 0.5f, 1);
-        SpriteRenderer sky = Panel("Neon skyline sky", transform, new Vector2(14, 3),
+        SpriteRenderer skyImage = Panel("Neon skyline sky", transform, new Vector2(14, 3),
             new Vector2(100, 24f / height), Color.white, -50);
-        sky.sprite = skySprite;
+        skyImage.sprite = skySprite;
+        sky = skyImage.transform;
     }
 
     private void CreateCity()
@@ -174,8 +182,11 @@ public sealed class NeonStage : MonoBehaviour
     {
         // Çizgilerin sıralaması arkadan öne: şehir -40, zemin -2, ışıklar 0/1/2.
         // Zeminin üst kenarı kalır; altındaki kesik işaretler özellikle çizilmez.
-        Line("Runway cyan edge", new Color(Cyan.r, Cyan.g, Cyan.b, 0.55f), 0.035f, 0,
-            new Vector3(-12, -1.99f), new Vector3(finishX + 8, -1.99f));
+        if(roofSegments!=null)
+            foreach(var span in roofSegments)
+                Line("Roof cyan edge",new Color(Cyan.r,Cyan.g,Cyan.b,.55f),.035f,0,new Vector3(span.x,-1.99f),new Vector3(span.y,-1.99f));
+        else
+            Line("Runway cyan edge",new Color(Cyan.r,Cyan.g,Cyan.b,.55f),.035f,0,new Vector3(-12,-1.99f),new Vector3(finishX+8,-1.99f));
         foreach (Collider2D platform in platforms) CreatePlatformLights(platform.bounds);
         CreateHazardArt(obstacles);
         Line("Finish portal", Lime, 0.07f, 2,
@@ -234,6 +245,88 @@ public sealed class NeonStage : MonoBehaviour
         }
     }
 
+    // Her türün sade silüeti farklıdır; mevcut şehir/HUD ve kareye dokunulmaz.
+    private void CreateHazardVisual(NeonHazard hazard)
+    {
+        var d=hazard.Definition;
+        var type=d.Type;
+        if(type==PrototypeLevels.HazardType.Block) return;
+        if(type==PrototypeLevels.HazardType.Gap)
+        {
+            foreach(float side in new[]{-1f,1f})
+                Panel("Gap edge",transform,new Vector2(d.X+side*d.Width/2,d.SurfaceY-.12f),new Vector2(.07f,.24f),Pink,2);
+            return;
+        }
+        if(!hazardArt.TryGetValue(type,out Sprite art))
+        {
+            art=DrawHazard(type); hazardArt.Add(type,art);
+        }
+        var visual=new GameObject(type+" neon art"); visual.transform.SetParent(hazard.transform,false);
+        var renderer=visual.AddComponent<SpriteRenderer>(); renderer.sprite=art; renderer.sharedMaterial=sharedMaterial;
+        renderer.sortingOrder=2;
+        if(type==PrototypeLevels.HazardType.BouncePad) visual.transform.localScale=new Vector3(1,3,1);
+        hazard.Art=renderer;
+        if(type==PrototypeLevels.HazardType.PulseGate)
+            foreach(float side in new[]{-1f,1f})
+                Line("Gate post",Cyan,.035f,2,new Vector3(d.X+side*(d.Width/2+.08f),d.SurfaceY),new Vector3(d.X+side*(d.Width/2+.08f),d.SurfaceY+d.Height));
+        hazard.Tick(0,null);
+    }
+    private Sprite DrawHazard(PrototypeLevels.HazardType type)
+    {
+        const int size=128;
+        var pixels=new Color[size*size];
+        for(int y=0;y<size;y++) for(int x=0;x<size;x++)
+        {
+            float u=(x+.5f)/size,v=(y+.5f)/size, dx=u-.5f,dy=v-.5f;
+            Color color=Color.clear;
+            switch(type)
+            {
+                case PrototypeLevels.HazardType.Spikes:
+                    float triangle=1-Mathf.Abs(Mathf.Repeat(u*3,1)*2-1);
+                    if(v<triangle*.92f) color=Color.Lerp(new Color(.32f,.04f,.23f),Pink,v);
+                    if(Mathf.Abs(v-triangle*.92f)<.045f) color=new Color(1,.65f,.85f);
+                    break;
+                case PrototypeLevels.HazardType.LaserFence:
+                    if(Mathf.Abs(dy)<.075f) color=new Color(1,.6f,.85f);
+                    else if(Mathf.Abs(dy)<.18f) color=new Color(1,.2f,.6f,.22f);
+                    if((u<.055f || u>.945f) && v<.8f) color=Cyan;
+                    break;
+                case PrototypeLevels.HazardType.PulseGate:
+                    color=new Color(.7f,.16f,.9f,.5f);
+                    if(u<.04f || u>.96f || v<.04f || v>.96f || Mathf.Abs(dx)<.04f) color=new Color(1,.48f,.82f);
+                    break;
+                case PrototypeLevels.HazardType.Drone:
+                    if(Mathf.Abs(dx)+Mathf.Abs(dy)*.8f<.4f) color=Color.Lerp(new Color(.17f,.09f,.32f),Cyan,v);
+                    if(Mathf.Abs(dy)<.055f && Mathf.Abs(dx)<.46f) color=new Color(.5f,1,1);
+                    if(dx*dx+dy*dy<.025f) color=Pink;
+                    break;
+                case PrototypeLevels.HazardType.SawRoller:
+                    float radius=Mathf.Sqrt(dx*dx+dy*dy), angle=Mathf.Atan2(dy,dx);
+                    float teeth=.39f+.065f*Mathf.Cos(angle*12);
+                    if(radius<teeth) color=radius>.29f ? new Color(1,.56f,.8f) : new Color(.35f,.08f,.3f);
+                    if(radius<.09f) color=Cyan;
+                    break;
+                case PrototypeLevels.HazardType.BouncePad:
+                    if(v<.35f) color=Cyan;
+                    if(Mathf.Abs(v-(.92f-Mathf.Abs(dx)*1.3f))<.09f) color=Lime;
+                    break;
+                case PrototypeLevels.HazardType.CrumbleTile:
+                    color=new Color(.12f,.27f,.35f);
+                    if(v>.86f) color=new Color(1,.66f,.3f);
+                    if(Mathf.Abs(v-(.5f+.18f*Mathf.Sin(u*25)))<.04f) color=new Color(.035f,.045f,.09f);
+                    break;
+                default:
+                    color=Color.Lerp(new Color(.25f,.07f,.24f),Pink,v*.5f);
+                    if(u<.04f || u>.96f || v<.04f || v>.96f) color=new Color(1,.55f,.82f);
+                    break;
+            }
+            pixels[y*size+x]=color;
+        }
+        var texture=new Texture2D(size,size,TextureFormat.RGBA32,false); texture.name=type+" procedural neon";
+        texture.filterMode=FilterMode.Bilinear; texture.SetPixels(pixels); texture.Apply(false,true);
+        return Sprite.Create(texture,new Rect(0,0,size,size),Vector2.one*.5f,size);
+    }
+
     private void CreatePlatformLights(Bounds deck)
     {
         // Ölçüleri collider sınırlarından alırız; platform yüksekliği değişince ışık ve ayakları da uyar.
@@ -253,20 +346,35 @@ public sealed class NeonStage : MonoBehaviour
             Panel("Deck support light", transform, new Vector2(x, supportY),
                 new Vector2(0.035f, supportHeight - 0.1f), new Color(Cyan.r, Cyan.g, Cyan.b, 0.4f), -2);
         }
-        // İki küçük ok, üst platforma yaklaşırken çıkış yönünü gösterir.
-        for (int i = 0; i < 2 && deck.max.y >= -0.4f; i++)
+    }
+
+    private void CreateComboHints(IReadOnlyList<PrototypeLevels.Combo> combos)
+    {
+        foreach(var combo in combos)
         {
-            float x = deck.min.x - 1.7f + i * 0.5f;
-            Line("Upward route arrow", Lime, 0.045f, 1,
-                new Vector3(x - 0.17f, deck.max.y - 0.9f), new Vector3(x, deck.max.y - 0.67f),
-                new Vector3(x + 0.17f, deck.max.y - 0.9f));
+            if((combo.Kind!=PrototypeLevels.ComboKind.TrampolineLaunch && combo.Kind!=PrototypeLevels.ComboKind.FinalMix) || combo.Decks.Count==0) continue;
+            foreach(var hazard in combo.Hazards)
+            {
+                if(hazard.Type!=PrototypeLevels.HazardType.BouncePad) continue;
+                var deck=combo.Decks[0];
+                Vector2 start=new Vector2(hazard.X+.4f,hazard.SurfaceY+.2f),target=new Vector2(deck.Left+1,deck.Top+.15f);
+                Vector2 direction=(target-start).normalized,normal=new Vector2(-direction.y,direction.x);
+                Vector2 tip=Vector2.Lerp(start,target,.5f)+direction*.2f;
+                Line("Launch landing hint",new Color(Lime.r,Lime.g,Lime.b,.65f),.045f,1,
+                    tip-direction*.22f+normal*.12f,tip,tip-direction*.22f-normal*.12f);
+                break;
+            }
         }
     }
 
     private void CreateEffects()
     {
         // TrailRenderer karenin arkasında kısa bir iz bırakır. time, izin saniye cinsinden ömrüdür.
-        trail = actor.gameObject.AddComponent<TrailRenderer>();
+        // İz parkura aittir: bölüm değişince eski iz de kökle birlikte temizlenir.
+        GameObject trailObject = new GameObject("Neon trail");
+        trailObject.transform.SetParent(transform, false);
+        trailObject.transform.position = actor.transform.position;
+        trail = trailObject.AddComponent<TrailRenderer>();
         trail.sharedMaterial = sharedMaterial;
         trail.time = 0.16f;
         trail.minVertexDistance = 0.05f;
@@ -377,7 +485,12 @@ public sealed class NeonStage : MonoBehaviour
     public void ResetEffects()
     {
         // RETRY sırasında önceki turdan iz, parçacık veya açık halka bırakma.
-        if (trail != null) trail.Clear();
+        if (trail != null)
+        {
+            trail.emitting = false;
+            trail.transform.position = actor.position;
+            trail.Clear();
+        }
         if (sparks != null) sparks.Clear();
         foreach (Pulse pulse in pulses)
             if (pulse != null) { pulse.line.enabled = false; pulse.halo.enabled = false; }
@@ -387,7 +500,11 @@ public sealed class NeonStage : MonoBehaviour
     private void LateUpdate()
     {
         if (actor == null) return;
-        city.localPosition = new Vector3(view.transform.position.x * 0.65f, 0, 0);
+        float cameraX = view.transform.position.x;
+        // Uzayan parkurda panorama kenarı açılmaz; merkez en fazla 8 birim geride kalır.
+        city.localPosition = new Vector3(Mathf.Clamp(cameraX * .65f, cameraX - 14.5f, cameraX + 1.5f), 0, 0);
+        sky.position = new Vector3(cameraX, 3, 0);
+        trail.transform.position = actor.transform.position;
         // Kamera ile aynı miktarda kaymadığı için şehir daha yavaş akar (paralaks derinliği).
         FitPanorama();
         bool grounded = character.IsGrounded;
@@ -426,6 +543,7 @@ public sealed class NeonStage : MonoBehaviour
     private void OnDestroy()
     {
         // Çalışma anında üretilen dokuları/sprite'ları temizle. Resources'taki PNG'yi silme.
+        foreach(var art in hazardArt.Values) { if(art!=null) { Destroy(art.texture); Destroy(art); } }
         if (skySprite != null) Destroy(skySprite);
         if (citySprite != null) Destroy(citySprite);
         if (skyTexture != null) Destroy(skyTexture);
