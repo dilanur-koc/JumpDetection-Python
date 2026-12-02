@@ -78,9 +78,10 @@ public static class PrototypeLevels
             // Çatının altında açık boşluk var; platformun altından yürüyerek geçilemez.
             Segment("ROOF RETURN",ComboKind.FallingSteps,45,64,2,new[]{Pit(55,14),new Hazard(56.8f,-1.2f)},new Deck(48,62,-1.2f))
         },HazardType.LaserFence),
-        new Level("DOUBLE PULSE","Run through the open gate. Keep moving on the cracked bridge.",1.13f,44,new[]{
-            Segment("GATE RHYTHM",ComboKind.GateRhythm,-4,19,1,new[]{Gate(.7f),Saw(15)}),
-            Segment("CRUMBLE BRIDGE",ComboKind.CrumbleBridge,28,39,1,new[]{Tile(31.6f),Tile(33.2f),Tile(34.8f),Pit(36.4f,1.6f)})
+        new Level("DOUBLE PULSE","Run through the gates, jump the saws and keep moving across the bridge.",1.13f,68,new[]{
+            Segment("GATE RHYTHM",ComboKind.GateRhythm,-4,24,2,new[]{Gate(.7f),Saw(8.8f),Spike(17.2f)}),
+            Segment("CRUMBLE BRIDGE",ComboKind.CrumbleBridge,26,43,2,new[]{Spike(29),Tile(34.6f),Tile(36.2f),Tile(37.8f),Pit(39.4f,1.6f)}),
+            Segment("PULSE RETURN",ComboKind.GateRhythm,45,66,2,new[]{Gate(47,-2,3),Saw(54),Moving(62)})
         },HazardType.PulseGate,HazardType.SawRoller,HazardType.CrumbleTile),
         new Level("SKYLINE HOP","Step down, ride both pads, then jump the final gap.",1.18f,58,new[]{
             Segment("FALLING STEPS",ComboKind.FallingSteps,-2,21,1,new[]{Tile(11.5f,3,-1)},new Deck(2,10,-.5f),new Deck(13,19,-1.4f)),

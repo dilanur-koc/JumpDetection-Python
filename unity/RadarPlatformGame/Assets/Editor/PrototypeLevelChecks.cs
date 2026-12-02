@@ -37,7 +37,7 @@ public static class PrototypeLevelChecks
     private static readonly float[][] Takeoffs = {
         new[]{3.3f,11.8f,28.4f,40.3f,48.3f},
         new[]{9.4f,17.4f,26.4f,34.9f,46.5f,55.2f},
-        new[]{13.4f,34.8f},
+        new[]{7.2f,15.5f,27.3f,37.8f,52.4f,60.4f},
         new[]{.4f,48.3f},
         new[]{.6f,23.2f,47.1f,73.6f}
     };
