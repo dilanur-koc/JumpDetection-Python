@@ -134,10 +134,6 @@ public sealed class GameAccountClient : MonoBehaviour
 
     // Skor şimdilik ilerleme yüzdesinden üretilir. Kullanıcı ID'sini sunucu token'dan bulur.
     // POST otomatik tekrarlanmaz. Yanıt kaybolursa aynı turun iki kez eklenmesi önlenir.
-    // Eski tek bölümlü çağrı, tur akışı taşınana kadar aynı istemciyle çalışır.
-    public void SaveRound(int score, int durationMs, string source, bool completed)
-        => SaveRound(1, score, durationMs, source, completed);
-
     public void SaveRound(int levelNumber, int score, int durationMs, string source, bool completed)
     {
         if (!CanPlay || IsBusy || levelNumber < 1 || levelNumber > PrototypeLevels.Count) return;

@@ -1,4 +1,5 @@
 using System;
+using HazardType = PrototypeLevels.HazardType;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
@@ -60,7 +61,17 @@ public class JumpPrototype : MonoBehaviour
     private readonly List<Collider2D> platforms = new List<Collider2D>();
     private readonly List<Collider2D> obstacles = new List<Collider2D>();
     private NeonStage stage;
-    private const float FinishX = 46; // Karenin bu X konumuna ulaşması bölümü bitirir.
+    private readonly List<NeonHazard> hazards = new List<NeonHazard>();
+    private readonly List<Vector2> groundSegments = new List<Vector2>();
+    private float roundElapsed;
+    private float groundedSeconds = PrototypeLevels.RecoverySeconds;
+    private int padBounces;
+    private string fallCause;
+    private int levelNumber = 1;
+    private Transform courseRoot;
+    private PrototypeLevels.Level CurrentLevel => PrototypeLevels.Get(levelNumber);
+    private float FinishX => CurrentLevel.FinishX;
+    private float RunSpeed => moveSpeed * CurrentLevel.SpeedMultiplier;
     private const float CameraAirSpeedMultiplier = 1.2f;
     // Sunumda hareketi anlatırken: moveSpeed yatay HIZ, jumpSpeed ilk dikey HIZ'dır.
     // Dikey İVME Unity yerçekimi * gravityScale'dir: -9.81 * 2.5 ≈ -24.53 birim/s².
@@ -146,21 +157,6 @@ public class JumpPrototype : MonoBehaviour
         camera.transform.position = new Vector3(-6, 0, -10);
         camera.clearFlags = CameraClearFlags.SolidColor;
         camera.backgroundColor = backgroundColor;
-        floor = Box("Zemin", new Vector2(21, -2.25f), new Vector2(66, 0.5f),
-            backgroundColor, true).GetComponent<Collider2D>();
-        // Fizik yüzeyi aynı yerde kalır. Görünümü ayrı, hacimli platform panelleri çizer.
-        floor.GetComponent<SpriteRenderer>().enabled = false;
-        walkableSurfaces.Add(floor);
-        CreateStageSurface();
-        // Önce yüksel, sonra alçak ve iki parçalı üçüncü platformdan zemine dön.
-        CreatePlatform("Platform 1", 10, 18, -0.4f);
-        CreatePlatform("Platform 2", 20, 28, 0.6f);
-        CreatePlatform("Platform 3 A", 29, 32, -0.65f);
-        CreatePlatform("Platform 3 B", 33, 36, -0.65f);
-        CreateObstacle(3.5f, -2);
-        CreateObstacle(14.5f, -0.4f);
-        CreateObstacle(24, 0.6f);
-        CreateObstacle(41, -2);
         GameObject actor = new GameObject("Karakter");
         actor.transform.SetParent(transform, false);
         actor.transform.position = new Vector2(-8, -1.6f);
@@ -175,19 +171,45 @@ public class JumpPrototype : MonoBehaviour
         player.interpolation = RigidbodyInterpolation2D.Interpolate; // Görüntüdeki hareketi yumuşatır.
         character = actor.AddComponent<PrototypeCharacter>();
         character.Initialize(player, playerCollider, walkableSurfaces, material, squareNeon, squareBody, squareGlow);
-        stage = gameObject.AddComponent<NeonStage>();
-        stage.Initialize(sprite, material, gameCamera, player, character, platforms, obstacles, FinishX);
+        BuildCourse();
         account = gameObject.AddComponent<GameAccountClient>();
         account.Initialize(apiBaseUrl);
         gameObject.AddComponent<PrototypeInterface>().Initialize(this, account, squareNeon, backgroundColor);
         RestartRound();
     }
 
+    // Bölüm değişince yalnız parkur kökü yenilenir; kare, hesap ve arayüz aynı kalır.
+    // Destroy kare sonunda çalıştığından eski kökü hemen kapatıp çarpışmalarını kaldırırız.
+    private void BuildCourse()
+    {
+        if (courseRoot != null) { courseRoot.gameObject.SetActive(false); Destroy(courseRoot.gameObject); }
+        walkableSurfaces.Clear(); platforms.Clear(); obstacles.Clear(); hazards.Clear(); groundSegments.Clear();
+        if (stageSurfaceSprite != null) Destroy(stageSurfaceSprite);
+        if (stageSurfaceTexture != null) Destroy(stageSurfaceTexture);
+        courseRoot = new GameObject("Course " + levelNumber).transform;
+        courseRoot.SetParent(transform, false);
+        // Gerçek çukurlar: ana zemini boşlukların çevresinde ayrı collider'lara böleriz.
+        var cuts = new List<PrototypeLevels.Hazard>();
+        foreach(var h in CurrentLevel.Hazards) if(h.CutsRoof) cuts.Add(h);
+        cuts.Sort((a,b)=>a.X.CompareTo(b.X));
+        float start=-12;
+        foreach(var cut in cuts) { AddGround(start,cut.X-cut.Width/2); start=cut.X+cut.Width/2; }
+        AddGround(start,FinishX+8);
+        CreateStageSurface();
+        int index = 0;
+        foreach (var deck in CurrentLevel.Decks)
+            CreatePlatform("Platform " + (++index), deck.Left, deck.Right, deck.Top);
+        foreach (var hazard in CurrentLevel.Hazards) hazards.Add(CreateObstacle(hazard));
+        Physics2D.SyncTransforms();
+        stage = courseRoot.gameObject.AddComponent<NeonStage>();
+        stage.Initialize(sprite, material, gameCamera, player, character, platforms, obstacles, FinishX, hazards, groundSegments, CurrentLevel.Combos);
+    }
+
     // Ortak dikdörtgen oluşturucu. solid=true olduğunda nesneye fizik yüzeyi eklenir.
     private GameObject Box(string title, Vector2 position, Vector2 size, Color color, bool solid)
     {
         GameObject box = new GameObject(title);
-        box.transform.SetParent(transform, false);
+        box.transform.SetParent(courseRoot, false);
         box.transform.position = position;
         box.transform.localScale = new Vector3(size.x, size.y, 1);
         SpriteRenderer image = box.AddComponent<SpriteRenderer>();
@@ -214,13 +236,82 @@ public class JumpPrototype : MonoBehaviour
         platforms.Add(collider);
     }
 
-    private void CreateObstacle(float x, float surfaceY)
+    private void AddGround(float left,float right)
     {
-        // Engel 0.8 x 0.8'dir. NeonStage sonradan yalnız görünümünü giydirir;
-        // parıltı veya pahlı köşe, çarpışma boyutunu büyütmez.
-        GameObject block = Box("Engel", new Vector2(x, surfaceY + 0.4f),
-            new Vector2(0.8f, 0.8f), Color.Lerp(backgroundColor, obstacleColor, 0.55f), true);
-        obstacles.Add(block.GetComponent<Collider2D>());
+        if(right-left<.02f) return;
+        var roof=Box("Roof",new Vector2((left+right)/2,-2.25f),new Vector2(right-left,.5f),backgroundColor,true);
+        roof.GetComponent<SpriteRenderer>().enabled=false;
+        floor=roof.GetComponent<Collider2D>(); walkableSurfaces.Add(floor);
+        groundSegments.Add(new Vector2(left,right));
+    }
+    private NeonHazard CreateObstacle(PrototypeLevels.Hazard d) => d.Type switch {
+        HazardType.Block=>CreateBlock(d), HazardType.Spikes=>CreateSpikes(d),
+        HazardType.LaserFence=>CreateLaserFence(d), HazardType.PulseGate=>CreatePulseGate(d),
+        HazardType.Gap=>CreateGap(d), HazardType.MovingBlock=>CreateMovingBlock(d),
+        HazardType.Drone=>CreateDrone(d), HazardType.SawRoller=>CreateSawRoller(d),
+        HazardType.BouncePad=>CreateBouncePad(d), HazardType.CrumbleTile=>CreateCrumbleTile(d),
+        _=>throw new ArgumentOutOfRangeException()
+    };
+    private NeonHazard MakeHazard(PrototypeLevels.Hazard d, float centerY, bool solid=false, bool circle=false)
+    {
+        var item=Box(d.Type.ToString(),new Vector2(d.X,centerY),new Vector2(d.Width,Mathf.Max(.01f,d.Height)),obstacleColor,solid);
+        Collider2D shape=item.GetComponent<Collider2D>();
+        if(shape==null) shape=circle ? (Collider2D)item.AddComponent<CircleCollider2D>() : item.AddComponent<BoxCollider2D>();
+        shape.isTrigger=!solid;
+        item.GetComponent<SpriteRenderer>().enabled=false;
+        var hazard=item.AddComponent<NeonHazard>(); hazard.Initialize(d,shape); return hazard;
+    }
+    private NeonHazard CreateBlock(PrototypeLevels.Hazard d)
+    {
+        var h=MakeHazard(d,d.SurfaceY+d.Height/2,true);
+        var image=h.GetComponent<SpriteRenderer>(); image.enabled=true;
+        image.color=Color.Lerp(backgroundColor,obstacleColor,.55f);
+        obstacles.Add(h.Shape); return h;
+    }
+    private NeonHazard CreateSpikes(PrototypeLevels.Hazard d)
+    {
+        var h=MakeHazard(d,d.SurfaceY+d.Height/2);
+        // Yalnız üstteki uç bandı tehlikelidir; geniş taban veya alt yüz öldürmez.
+        var shape=(BoxCollider2D)h.Shape; shape.size=new Vector2(.88f,.2f); shape.offset=new Vector2(0,.4f);
+        return h;
+    }
+    private NeonHazard CreateLaserFence(PrototypeLevels.Hazard d)
+    {
+        var h=MakeHazard(d,d.SurfaceY+d.Height/2);
+        ((BoxCollider2D)h.Shape).size=new Vector2(1,.16f); return h;
+    }
+    private NeonHazard CreatePulseGate(PrototypeLevels.Hazard d) => MakeHazard(d,d.SurfaceY+d.Height/2);
+    private NeonHazard CreateGap(PrototypeLevels.Hazard d)
+    {
+        var item=new GameObject("Gap"); item.transform.SetParent(courseRoot,false); item.transform.position=new Vector2(d.X,d.SurfaceY);
+        var h=item.AddComponent<NeonHazard>(); h.Initialize(d,null); return h;
+    }
+    private NeonHazard CreateMovingBlock(PrototypeLevels.Hazard d) => MakeHazard(d,d.SurfaceY+d.Height/2);
+    private NeonHazard CreateDrone(PrototypeLevels.Hazard d) => MakeHazard(d,d.SurfaceY+1.65f,false,true);
+    private NeonHazard CreateSawRoller(PrototypeLevels.Hazard d) => MakeHazard(d,d.SurfaceY+d.Height/2,false,true);
+    private NeonHazard CreateBouncePad(PrototypeLevels.Hazard d) => MakeHazard(d,d.SurfaceY+d.Height/2);
+    private NeonHazard CreateCrumbleTile(PrototypeLevels.Hazard d)
+    {
+        var h=MakeHazard(d,d.SurfaceY-d.Height/2,true);
+        if(d.SurfaceY<=-1.99f)
+        {
+            // Düz köprünün yalnız üst kenarı taşır. Sanal komşular ek zemin üretmez;
+            // parçaların ucunda yatay duvar normali oluşmasını engeller.
+            var old=h.Shape; old.enabled=false; Destroy(old);
+            var edge=h.gameObject.AddComponent<EdgeCollider2D>();
+            edge.points=new[]{new Vector2(-.5f,.5f),new Vector2(.5f,.5f)};
+            edge.useAdjacentStartPoint=edge.useAdjacentEndPoint=true;
+            edge.adjacentStartPoint=new Vector2(-1,.5f); edge.adjacentEndPoint=new Vector2(1,.5f);
+            h.Initialize(d,edge);
+        }
+        else
+        {
+            h.Shape.usedByEffector=true;
+            var effector=h.gameObject.AddComponent<PlatformEffector2D>();
+            effector.useOneWay=true; effector.surfaceArc=120;
+            effector.useSideFriction=false; effector.useSideBounce=false;
+        }
+        walkableSurfaces.Add(h.Shape); return h;
     }
 
     // Tek, parlak çizgi yerine üst kenarı ve ön yüzeyi olan platform panelleri.
@@ -252,15 +343,15 @@ public class JumpPrototype : MonoBehaviour
         stageSurfaceTexture.SetPixels(pixels);
         stageSurfaceTexture.Apply(false, true);
         stageSurfaceSprite = Sprite.Create(stageSurfaceTexture, new Rect(0, 0, width, height), Vector2.one * 0.5f, 64);
-        for (int i = 0; i < 22; i++)
+        foreach(var span in groundSegments)
+        for(float left=span.x;left<span.y;left+=3)
         {
-            GameObject panel = new GameObject("Platform paneli");
-            panel.transform.SetParent(transform, false);
-            panel.transform.position = new Vector2(-10.5f + i * 3, -2.5f);
-            SpriteRenderer image = panel.AddComponent<SpriteRenderer>();
-            image.sprite = stageSurfaceSprite;
-            image.sortingOrder = -2;
-            image.sharedMaterial = groundMaterial != null ? groundMaterial : material;
+            float panelWidth=Mathf.Min(3,span.y-left);
+            GameObject panel=new GameObject("Platform paneli"); panel.transform.SetParent(courseRoot,false);
+            panel.transform.position=new Vector2(left+panelWidth/2,-2.5f);
+            panel.transform.localScale=new Vector3(panelWidth/3,1,1);
+            var image=panel.AddComponent<SpriteRenderer>(); image.sprite=stageSurfaceSprite; image.sortingOrder=-2;
+            image.sharedMaterial=groundMaterial!=null ? groundMaterial : material;
         }
     }
 
@@ -269,7 +360,7 @@ public class JumpPrototype : MonoBehaviour
     private void Update()
     {
         // Giriş formuna yazılan Space/R harfleri oyun komutu olarak kullanılmaz.
-        bool signedIn = account != null && account.IsAuthenticated;
+        bool signedIn = account != null && account.CanPlay;
         if (signedIn != hadSession) { hadSession = signedIn; RestartRound(); }
         if (!signedIn || account.IsBusy) { horizontal = 0; jumpPending = false; return; }
         bool space = false, restart = false;
@@ -311,18 +402,28 @@ public class JumpPrototype : MonoBehaviour
     {
         // Akış: tur/çarpışma kontrolü → zemin teması → tek zıplama isteği → hızı uygula.
         // Engelin yaklaşması zıplama üretmez; yalnız klavye veya seçili kaynağın olayı üretir.
-        if (account == null || !account.IsAuthenticated || account.IsBusy) { jumpPending = false; return; }
+        if (account == null || !account.CanPlay || account.IsBusy) { jumpPending = false; return; }
         if (!running) { jumpPending = false; return; }
         if (!roundStarted || Time.time < runStartsAt) { jumpPending = false; return; }
         // Bir engele temas etmek, bitişi geçmek veya aşağı düşmek turu sonlandırır.
-        foreach (Collider2D obstacle in obstacles)
+        foreach(var hazard in hazards)
+            hazard.Tick(roundElapsed,playerCollider);
+        Physics2D.SyncTransforms();
+        foreach(var hazard in hazards)
         {
-            if (playerCollider.IsTouching(obstacle)) { Finish("Obstacle hit. Press R to reset."); return; }
+            string hit=hazard.Hit(playerCollider);
+            if(hit!=null) { Finish(hit); return; }
+            string cause=hazard.FallCause(playerCollider);
+            if(cause!=null) fallCause=cause;
         }
-        if (player.position.x >= FinishX) { Finish("Finish reached!"); return; }
-        if (player.position.y < -5) { Finish("You fell. Press R to reset."); return; }
+        if(player.position.y < -5) { Finish(fallCause ?? "You fell"); return; }
+        // Çukura düşerken yatayda bitişi geçmek başarı sayılmaz.
+        if(player.position.x>=FinishX && player.position.y>=-1.8f) { Finish("Finish reached!"); return; }
         Vector2 velocity = player.linearVelocity;
         bool onFloor = character.IsGrounded;
+        // Bu sayaç yalnız tanı içindir; iniş sonrasında zıplamayı geciktirmez.
+        groundedSeconds=onFloor && velocity.y<=.05f ? groundedSeconds+Time.fixedDeltaTime : 0;
+        if(onFloor) fallCause=null;
         // Radar/simülasyon hazır değilken kareyi engele yürütme.
         // İlk geçerli zıplama gerçekleştiğinde yürüyüş ve tur süresi birlikte başlar.
         if (waitingForInput && !jumpPending)
@@ -332,15 +433,18 @@ public class JumpPrototype : MonoBehaviour
             return;
         }
         // Yatay hız doğrudan hedef değere atanır. Kademeli yatay hızlanma uygulanmaz.
-        // Otomatik modda +moveSpeed, manuel modda yön * moveSpeed kullanılır.
-        velocity.x = waitingForInput ? 0 : (autoRun ? moveSpeed : horizontal * moveSpeed);
+        // RunSpeed = Inspector'daki moveSpeed * seçilen bölümün hız çarpanı.
+        // Otomatik modda +RunSpeed, manuel modda yön * RunSpeed kullanılır.
+        velocity.x = waitingForInput ? 0 : (autoRun ? RunSpeed : horizontal * RunSpeed);
         bool jumpApplied = false;
         // İstek yalnız bu fizik adımında kullanılır; havada bekletilip inişte çalışmaz.
         // Zıplama için hem istek hem zemin teması gerekir. Havada ikinci kez zıplanmaz.
         if (jumpPending && onFloor && velocity.y <= 0.05f)
         {
+            if(jumps>0 || padBounces>0) MinimumAppliedRecovery=Mathf.Min(MinimumAppliedRecovery,groundedSeconds);
             velocity.y = jumpSpeed; // Zıplamanın ilk dikey hızı burada uygulanır.
             jumpApplied = true;
+            groundedSeconds=0;
             jumps++;
             stage.EmitJump(player.position);
             // Efekt, gerçek zemin kontrolünden sonra başlar; bir paketin gelmesi tek başına yetmez.
@@ -349,12 +453,18 @@ public class JumpPrototype : MonoBehaviour
             {
                 waitingForInput = false;
                 runStartsAt = Time.time;
-                velocity.x = autoRun ? moveSpeed : horizontal * moveSpeed;
+                velocity.x = autoRun ? RunSpeed : horizontal * RunSpeed;
             }
         }
         else if (jumpPending)
-            jumpStatus = onFloor ? "Still moving upward" : "No floor contact / airborne";
+            jumpStatus = !onFloor ? "No floor contact / airborne" : "Still moving upward";
+        // Yardımcı ped, kullanıcı isteği değildir. Applied yerine ayrı sayaçta tutulur.
+        if(!waitingForInput && !jumpApplied)
+            foreach(var hazard in hazards)
+                if(hazard.TryBounce(playerCollider,onFloor,velocity.y))
+                { velocity.y=jumpSpeed; jumpApplied=true; groundedSeconds=0; padBounces++; stage.EmitJump(player.position); break; }
         jumpPending = false;
+        if(!waitingForInput) roundElapsed+=Time.fixedDeltaTime;
         // Kamera zıplamasında kare engelin üstünden biraz daha uzağa ilerlesin.
         if (source == InputSource.Camera && !waitingForInput && (!onFloor || jumpApplied))
             velocity.x *= CameraAirSpeedMultiplier;
@@ -390,21 +500,20 @@ public class JumpPrototype : MonoBehaviour
         result = message;
         player.linearVelocity = Vector2.zero;
         player.simulated = false;
-        character.FinishPose(player.position.x >= FinishX);
-        if (player.position.x >= FinishX) stage.EmitFinish(player.position);
+        character.FinishPose(message=="Finish reached!");
+        if (message=="Finish reached!") stage.EmitFinish(player.position);
         jumpPending = false;
         // Bitmiş tur bir kez kaydedilir. Skor şimdilik parkur ilerlemesi * 1000'dir.
         int duration = Mathf.RoundToInt(Mathf.Clamp((Time.time - runStartsAt) * 1000, 0, int.MaxValue));
-        // Kamera antrenmani sonuclari bu ekranda kalir; API yalniz kayitli kaynaklari destekler.
-        if (!IsCameraPractice)
-            account.SaveRound(Score, duration, roundInputSource, player.position.x >= FinishX);
+        account.SaveRound(levelNumber,Score,duration,roundInputSource,player.position.x>=FinishX && player.position.y>=-1.8f);
     }
 
     // Yeni denemede konumu, hızı, görsel izi ve tur sayaçlarını başlangıca döndürür.
     private void RestartRound()
     {
         if (player == null) return;
-        player.simulated = account != null && account.IsAuthenticated;
+        if(account!=null && account.CanPlay && !account.IsLevelUnlocked(levelNumber)) { levelNumber=1; BuildCourse(); }
+        player.simulated = account != null && account.CanPlay;
         player.position = new Vector2(-8, -1.6f);
         player.linearVelocity = Vector2.zero;
         character.ResetPose();
@@ -416,7 +525,9 @@ public class JumpPrototype : MonoBehaviour
         jumpStatus = "No request";
         runStartsAt = Time.time;
         result = "";
-        requests = jumps = localSimulationRequests = 0;
+        requests = jumps = localSimulationRequests = padBounces = 0;
+        roundElapsed=0; groundedSeconds=PrototypeLevels.RecoverySeconds; MinimumAppliedRecovery=float.PositiveInfinity; fallCause=null;
+        foreach(var hazard in hazards) hazard.ResetState();
         jumpPending = false;
         OpenReceiver();
     }
@@ -428,7 +539,7 @@ public class JumpPrototype : MonoBehaviour
         udpPackets = 0;
         lastRejection = "—";
         selectedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        if (account != null && !account.IsAuthenticated) { connectionStatus = "Waiting for sign-in"; return; }
+        if (account != null && !account.CanPlay) { connectionStatus = "Waiting for sign-in"; return; }
         if (source == InputSource.Keyboard) { connectionStatus = "Keyboard selected"; return; }
         try
         {
@@ -560,10 +671,18 @@ public class JumpPrototype : MonoBehaviour
 
     // PrototypeInterface yalnız bu okuma özelliklerini ve kontrollü metotları kullanır.
     public bool HasStarted => roundStarted;
+    public int LevelNumber => levelNumber;
+    public string LevelName => CurrentLevel.Name;
+    public bool CanAdvance => roundStarted && !running && result=="Finish reached!" && levelNumber<PrototypeLevels.Count && account.IsLevelUnlocked(levelNumber+1);
     public bool IsRunning => running;
     public float Progress => player == null ? 0 : Mathf.Clamp01((player.position.x + 8) / (FinishX + 8));
     public int Score => Mathf.RoundToInt(Progress * 1000);
     public int JumpCount => jumps;
+    public int PadBounces => padBounces;
+    public float RoundElapsed => roundElapsed;
+    public float GroundedSeconds => groundedSeconds;
+    public float MinimumAppliedRecovery { get; private set; } = float.PositiveInfinity;
+    public float RecoveryDistance => CurrentLevel.RecoveryDistance(moveSpeed);
     public float Countdown => roundStarted ? Mathf.Max(0, runStartsAt - Time.time) : 0;
     public bool AwaitingInput => roundStarted && running && waitingForInput && Countdown <= 0;
     public string ResultText => result;
@@ -578,13 +697,13 @@ public class JumpPrototype : MonoBehaviour
     {
         InputSource.Radar => "RADAR",
         InputSource.Simulator => "SIM",
-        InputSource.Camera => "CAMERA PRACTICE",
+        InputSource.Camera => "CAMERA",
         _ => "KEYBOARD",
     };
     public string DiagnosticText => "Input / " + sourceNames[(int)source]
         + "\nRaw UDP " + udpPackets + " · Accepted " + requests + " · Jumps " + jumps
         + "\n" + connectionStatus + "\nLast rejection / " + lastRejection
-        + "\nLocal SIM " + localSimulationRequests + " · Jump status / " + jumpStatus
+        + "\nPad bounces " + padBounces + " · Local SIM " + localSimulationRequests + " · Jump status / " + jumpStatus
         + "\nRun / " + (!roundStarted ? "Not started" : !running ? "Finished" : Countdown > 0 ? "Countdown" : waitingForInput ? "Waiting for first event" : "Active")
         + " · Floor / " + (character != null && character.IsGrounded ? "yes" : "no")
         + "\nDisplay / approx. " + Mathf.RoundToInt(1 / Mathf.Max(Time.smoothDeltaTime, 0.001f)) + " FPS";
@@ -592,7 +711,7 @@ public class JumpPrototype : MonoBehaviour
     // Yerel simülasyon, UDP üreticisi açmadan aynı tur/fizik kontrollerini sınar.
     // Radar modunda bu yol kapalıdır; gerçek algılama gibi gösterilmez.
     public bool CanSimulateJump => source == InputSource.Simulator && account != null
-        && account.IsAuthenticated && !account.IsBusy && roundStarted && running && Countdown <= 0;
+        && account.CanPlay && !account.IsBusy && roundStarted && running && Countdown <= 0;
     public void SimulateJump()
     {
         if (!CanSimulateJump) return;
@@ -615,9 +734,25 @@ public class JumpPrototype : MonoBehaviour
         RestartRound();
     }
 
+    public bool SelectLevel(int number)
+    {
+        if (account == null || !account.CanPlay || account.IsBusy || (running && roundStarted)
+            || number < 1 || number > PrototypeLevels.Count || !account.IsLevelUnlocked(number)) return false;
+        if (levelNumber != number) { levelNumber = number; BuildCourse(); }
+        RestartRound();
+        return true;
+    }
+
+    public void NextLevel()
+    {
+        // NEXT seçimi hazırlar; geri sayım haritada START RUN seçilince başlar.
+        if (!CanAdvance) return;
+        SelectLevel(levelNumber+1);
+    }
+
     public void RetryRun()
     {
-        if (account == null || !account.IsAuthenticated || account.IsBusy) return;
+        if (account == null || !account.CanPlay || account.IsBusy || !account.IsLevelUnlocked(levelNumber)) return;
         RestartRound();
         roundStarted = true;
         waitingForInput = source != InputSource.Keyboard;
