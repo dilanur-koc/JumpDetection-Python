@@ -78,7 +78,7 @@ public sealed class GameRepository(IConfiguration configuration)
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new SqlCommand("""
-            SELECT TOP (5) Id, LevelNumber, Score, DurationMs, InputSource, Completed, CreatedAtUtc
+            SELECT TOP (5) Id, LevelNumber, Score, DurationMs, InputSource, Completed, CreatedAtUtc, CourseVersion
             FROM dbo.GameResults WHERE UserId = @Id ORDER BY CreatedAtUtc DESC, Id DESC;
             """, connection);
         command.Parameters.Add("@Id", SqlDbType.Int).Value = userId;
@@ -87,7 +87,7 @@ public sealed class GameRepository(IConfiguration configuration)
         while (await reader.ReadAsync(cancellationToken))
         {
             results.Add(new GameResult(reader.GetInt64(0), reader.GetInt32(1), reader.GetInt32(2),
-                reader.GetInt32(3), reader.GetString(4), reader.GetBoolean(5), Utc(reader.GetDateTime(6))));
+                reader.GetInt32(3), reader.GetString(4), reader.GetBoolean(5), Utc(reader.GetDateTime(6)), reader.GetInt32(7)));
         }
         return results;
     }
@@ -108,6 +108,7 @@ public sealed class GameRepository(IConfiguration configuration)
         command.Parameters.Add("@DurationMs", SqlDbType.Int).Value = result.DurationMs;
         command.Parameters.Add("@InputSource", SqlDbType.VarChar, 16).Value = result.InputSource;
         command.Parameters.Add("@Completed", SqlDbType.Bit).Value = result.Completed!.Value;
+        command.Parameters.Add("@CourseVersion", SqlDbType.Int).Value = result.CourseVersion;
         return (long)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
@@ -116,14 +117,14 @@ public sealed class GameRepository(IConfiguration configuration)
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new SqlCommand("""
-            SELECT LevelNumber, IsCompleted, UpdatedAtUtc, BestScore
+            SELECT LevelNumber, IsCompleted, UpdatedAtUtc, NewCourseBestScore, BestScore
             FROM dbo.UserProgress WHERE UserId = @Id ORDER BY LevelNumber;
             """, connection);
         command.Parameters.Add("@Id", SqlDbType.Int).Value = userId;
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var progress = new List<LevelProgress>();
         while (await reader.ReadAsync(cancellationToken))
-            progress.Add(new LevelProgress(reader.GetInt32(0), reader.GetBoolean(1), Utc(reader.GetDateTime(2)), reader.GetInt32(3)));
+            progress.Add(new LevelProgress(reader.GetInt32(0), reader.GetBoolean(1), Utc(reader.GetDateTime(2)), reader.GetInt32(3), reader.GetInt32(4)));
         return progress;
     }
 

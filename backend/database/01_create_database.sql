@@ -66,7 +66,10 @@ BEGIN TRY
         CHECK (InputSource IN ('keyboard', 'simulator', 'radar', 'camera'));
 
 
-
+IF COL_LENGTH(N'dbo.UserProgress',N'NewCourseBestScore') IS NULL
+    ALTER TABLE dbo.UserProgress ADD NewCourseBestScore INT NOT NULL CONSTRAINT DF_UserProgress_NewCourseBestScore DEFAULT 0;
+IF COL_LENGTH(N'dbo.GameResults',N'CourseVersion') IS NULL
+    ALTER TABLE dbo.GameResults ADD CourseVersion INT NOT NULL CONSTRAINT DF_GameResults_CourseVersion DEFAULT 1;
 
     COMMIT TRANSACTION;
 END TRY
@@ -85,7 +88,8 @@ CREATE OR ALTER PROCEDURE dbo.SaveGameResult
     @Score INT,
     @DurationMs INT,
     @InputSource VARCHAR(16),
-    @Completed BIT
+    @Completed BIT,
+    @CourseVersion INT = 1
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -110,9 +114,9 @@ BEGIN
             THROW 50001, N'Kullanici bulunamadi.', 1;
 
         INSERT INTO dbo.GameResults
-            (UserId, LevelNumber, Score, DurationMs, InputSource, Completed)
+            (UserId, LevelNumber, Score, DurationMs, InputSource, Completed, CourseVersion)
         VALUES
-            (@UserId, @LevelNumber, @Score, @DurationMs, @InputSource, @Completed);
+            (@UserId, @LevelNumber, @Score, @DurationMs, @InputSource, @Completed, @CourseVersion);
 
         DECLARE @ResultId BIGINT = CONVERT(BIGINT, SCOPE_IDENTITY());
 
@@ -129,14 +133,18 @@ BEGIN
         -- Daha once tamamlanan bolum, sonraki basarisiz denemeyle kilitlenmez.
         UPDATE dbo.UserProgress
         SET IsCompleted = CASE WHEN @Completed = 1 THEN 1 ELSE IsCompleted END,
-            BestScore = CASE WHEN @Score > BestScore THEN @Score ELSE BestScore END,
+            -- Eski skor alanı yeni parkur tarafından değiştirilmez.
+            BestScore = CASE WHEN @CourseVersion = 1 AND @Score > BestScore THEN @Score ELSE BestScore END,
+            NewCourseBestScore = CASE WHEN @CourseVersion = 2 AND @Score > NewCourseBestScore THEN @Score ELSE NewCourseBestScore END,
             UpdatedAtUtc = SYSUTCDATETIME()
         WHERE UserId = @UserId AND LevelNumber = @LevelNumber;
 
         IF @@ROWCOUNT = 0
         BEGIN
-            INSERT INTO dbo.UserProgress (UserId, LevelNumber, IsCompleted, BestScore)
-            VALUES (@UserId, @LevelNumber, @Completed, @Score);
+            INSERT INTO dbo.UserProgress (UserId, LevelNumber, IsCompleted, BestScore, NewCourseBestScore)
+            VALUES (@UserId, @LevelNumber, @Completed,
+                CASE WHEN @CourseVersion = 1 THEN @Score ELSE 0 END,
+                CASE WHEN @CourseVersion = 2 THEN @Score ELSE 0 END);
         END;
 
         COMMIT TRANSACTION;
