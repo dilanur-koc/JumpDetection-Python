@@ -97,6 +97,15 @@ public static class PrototypeLevelChecks
                 scenario++;
                 return; // Destroy kuyruğunun boşalması için sonraki görüntü karesini bekle.
             }
+            // Yalnız toplam sayıyı karşılaştırma: her planlı girdiyi tek tek çıkar.
+            // Klavye ve daha hızlı kamera yolu bu girdisiz turu bitirememeli.
+            int mandatory=0; foreach(var schedule in Takeoffs) mandatory+=schedule.Length;
+            if(scenario<20+mandatory*2)
+            {
+                int trial=scenario-20, source=trial<mandatory ? 0 : 3, omitted=trial%mandatory, level=1;
+                while(omitted>=Takeoffs[level-1].Length) omitted-=Takeoffs[level++-1].Length;
+                RunCourse(level,source,omitted); scenario++; return;
+            }
             if (phase == 0)
             {
                 Check(UnityEngine.Object.FindObjectsByType<NeonStage>().Length == 1,
@@ -482,7 +491,7 @@ public static class PrototypeLevelChecks
         game.ReturnToLobby();
     }
 
-    private static void RunCourse(int level, int source)
+    private static void RunCourse(int level, int source, int omitted=-1)
     {
         game.ReturnToLobby(); account.Logout(); account.StartGuestSession();
         for(int previous=1;previous<level;previous++) account.SaveRound(previous,1000,0,"simulator",true);
@@ -518,6 +527,8 @@ public static class PrototypeLevelChecks
         float minRearm=100,landedAt=0,landedX=0,minDistance=100;
         bool landedSinceJump=false;
         int previousApplied=game.JumpCount;
+        int stalledSteps=0;
+        float previousX=body.position.x;
         var decks = (List<Collider2D>)Get(game, "platforms");
         for (int step = 0; step < 3500 && body.position.x < definition.FinishX; step++)
         {
@@ -530,18 +541,39 @@ public static class PrototypeLevelChecks
                 if (((Collider2D)Get(game, "playerCollider")).IsTouching(deck)) landedDecks.Add(deck);
             if (next < takeoffs.Length && body.position.x >= takeoffs[next] && character.IsGrounded && body.linearVelocity.y<=.05f)
             {
-                Send(source); next++;
+                if(next!=omitted) Send(source);
+                next++;
             }
             Step();
+            stalledSteps=body.position.x<=previousX+.001f ? stalledSteps+1 : 0;
+            previousX=body.position.x;
+            // Platforma çıkış atlanırsa karakter yan yüzeyde kalabilir: bu da girdisiz
+            // tamamlanabilen bir yol değildir. Sonsuz tur yerine sabit konumu doğrula.
+            if(omitted>=0 && next>omitted && stalledSteps>=75)
+            {
+                Check(!game.CanAdvance && !account.IsLevelCompleted(level),
+                    "mandatory omission blocks route: level "+level+" source "+source+" jump "+(omitted+1)+" pos="+body.position);
+                return;
+            }
             if(game.JumpCount>previousApplied)
             {
                 if(landedSinceJump)
                 { minRearm=Mathf.Min(minRearm,game.RoundElapsed-landedAt); minDistance=Mathf.Min(minDistance,body.position.x-landedX); }
                 previousApplied=game.JumpCount; landedSinceJump=false;
             }
-            if (!game.IsRunning) throw new Exception("Level " + level + " source " + source + " at " + body.position
-                + " next takeoff " + next + " / " + game.ResultText);
+            if (!game.IsRunning)
+            {
+                if(omitted>=0)
+                {
+                    Check(game.ResultText!="Finish reached!" && !game.CanAdvance && !account.IsLevelCompleted(level),
+                        "mandatory omission fails: level "+level+" source "+source+" jump "+(omitted+1)+" / "+game.ResultText);
+                    return;
+                }
+                throw new Exception("Level " + level + " source " + source + " at " + body.position
+                    + " next takeoff " + next + " / " + game.ResultText);
+            }
         }
+        Check(omitted<0,"omitting required jump "+(omitted+1)+" must not finish level "+level+" source "+source);
         Check(body.position.x >= definition.FinishX && next == takeoffs.Length && game.JumpCount == takeoffs.Length + starter && takeoffs.Length==definition.RequiredJumps,
             "level " + level + " source " + source + " finishes with requested jumps only; pos="+body.position+" next="+next+" applied="+game.JumpCount+" expected="+(takeoffs.Length+starter));
         var missed = new List<string>();
