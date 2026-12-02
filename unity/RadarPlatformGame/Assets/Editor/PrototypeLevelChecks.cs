@@ -36,7 +36,7 @@ public static class PrototypeLevelChecks
     private static string Output => Path.Combine(Application.temporaryCachePath, "NeonLevelChecks");
     private static readonly float[][] Takeoffs = {
         new[]{3.3f,11.8f,28.4f,40.3f,48.3f},
-        new[]{9.4f,26.2f,40f},
+        new[]{9.4f,17.4f,26.4f,34.9f,46.5f,55.2f},
         new[]{13.4f,34.8f},
         new[]{.4f,48.3f},
         new[]{.6f,23.2f,47.1f,73.6f}
@@ -470,7 +470,7 @@ public static class PrototypeLevelChecks
         game.ReturnToLobby(); game.SelectLevel(2); game.SelectSource(3); game.RetryRun();
         Set(game, "runStartsAt", Time.time - 1);
         var body = (Rigidbody2D)Get(game, "player");
-        body.position = new Vector2(41.6f, -1.59f);
+        body.position = new Vector2(36.5f, -1.59f);
         Physics2D.SyncTransforms(); Physics2D.Simulate(.02f);
         Call(game, "FixedUpdate");
         Check(!game.IsRunning && !game.CanAdvance && game.Progress < 1, "collision ends the run without unlocking NEXT RUN");

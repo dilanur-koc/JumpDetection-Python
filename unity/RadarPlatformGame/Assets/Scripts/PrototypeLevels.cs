@@ -72,9 +72,11 @@ public static class PrototypeLevels
             Segment("FIRST ROOF",ComboKind.TrampolineLaunch,20,36,1,new[]{Pad(22),Spike(29.8f,-.8f)},new Deck(23.6f,35,-.8f)),
             Segment("HOME STRETCH",ComboKind.SpikeRun,38,54,2,new[]{Spike(42),Spike(50)})
         },HazardType.Spikes,HazardType.BouncePad),
-        new Level("NEON STEPS","Ride the pad onto the roof. Land, settle, then clear the laser.",1.08f,49,new[]{
-            Segment("TRAMPOLINE LAUNCH",ComboKind.TrampolineLaunch,0,22,1,new[]{Pad(3),Spike(10.8f,-.8f)},new Deck(4.6f,20,-.8f)),
-            Segment("LASER CROSSING",ComboKind.LaserCrossing,25,45,2,new[]{Laser(27.8f),new Hazard(41.6f,-2)})
+        new Level("NEON STEPS","Ride the first roof, cross the lasers, then jump onto the final ledge.",1.08f,66,new[]{
+            Segment("TRAMPOLINE LAUNCH",ComboKind.TrampolineLaunch,0,23,2,new[]{Pad(3),Spike(10.8f,-.8f),Spike(18.8f,-.8f)},new Deck(4.6f,22,-.8f)),
+            Segment("LASER CROSSING",ComboKind.LaserCrossing,25,44,2,new[]{Laser(28),Laser(36.5f)}),
+            // Çatının altında açık boşluk var; platformun altından yürüyerek geçilemez.
+            Segment("ROOF RETURN",ComboKind.FallingSteps,45,64,2,new[]{Pit(55,14),new Hazard(56.8f,-1.2f)},new Deck(48,62,-1.2f))
         },HazardType.LaserFence),
         new Level("DOUBLE PULSE","Run through the open gate. Keep moving on the cracked bridge.",1.13f,44,new[]{
             Segment("GATE RHYTHM",ComboKind.GateRhythm,-4,19,1,new[]{Gate(.7f),Saw(15)}),
