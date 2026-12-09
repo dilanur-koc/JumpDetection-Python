@@ -93,6 +93,26 @@ class WindowControllerTests(unittest.TestCase):
                 self.assertEqual(len(window.counter._baseline_points), 1)
                 self.assertEqual(window.recorder.frame.call_args.args[3], "Kalibrasyon: sabit durun")
 
+    def test_failed_restart_does_not_show_previous_session_measurements(self):
+        window = self.make_window()
+        window.bytes_received, window.frames_received, window.last_frame = 9000, 300, 99.9
+        window.range_mm = Mock()
+        window.range_mm.get.return_value = "Tümü"
+        window.demo_game = Mock()
+        window.demo_game.get.return_value = False
+        window.continuous = Mock()
+        window.continuous.get.return_value = False
+        window.duration, window.output, window.actual = 10, "unused-output", Mock()
+        stub = ModuleType("serial")
+        stub.Serial = Mock()
+        stub.Serial.return_value.open.side_effect = OSError("port busy")
+        with patch.dict(sys.modules, {"serial": stub}):
+            window.start()
+        self.assertEqual((window.bytes_received, window.frames_received), (0, 0))
+        self.assertIsNone(window.last_frame)
+        self.assertIn("RX 0 bayt", window.link_status.config.call_args.kwargs["text"])
+        self.assertIn("port busy", window.status.config.call_args.kwargs["text"])
+        self.assertIsNone(window.connection)
 
     def test_deadline_closes_port_and_stops_polling_without_new_bytes(self):
         window = self.make_window()

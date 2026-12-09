@@ -110,6 +110,11 @@ class RadarWindow:
         # Önceki denemenin sayısını ve hata bilgisini yeni denemeye taşıma.
         self.recorder = None
         self.reported_error = None
+        # Port açılması başarısız olsa bile eski oturum ölçümleri yeni sonuca kalmasın.
+        self.bytes_received = 0
+        self.frames_received = 0
+        self.last_frame = None
+        self.link_status.config(text=self.link_text())
         try:
             text = self.range_mm.get().strip()
             minimum, maximum = 0.0, None
@@ -133,9 +138,6 @@ class RadarWindow:
             self.connection.rts = False
             self.connection.open()
             self.parser = FrameParser()
-            self.bytes_received = 0
-            self.frames_received = 0
-            self.link_status.config(text=self.link_text())
             # Seçim, kaydın hangi deney türüne ait olduğunu belirtir.
             label, instruction = EXPERIMENTS[self.mode.get()]
             self.recorder = TrialRecorder(self.output, label, self.counter.settings,
@@ -155,7 +157,6 @@ class RadarWindow:
             else:
                 self.clock = TrialClock(duration=session_duration)
             self.clock.start(self.started_at)
-            self.last_frame = None
             self.reported_error = None
             self.active_announced = False
             self.actual.delete(0, "end")
