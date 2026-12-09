@@ -11,7 +11,7 @@ from statistics import median
 
 
 # Kayıtlar, eski ve yeni kurallarla alınan sonuçları ayırt edebilsin.
-COUNTER_VERSION = "burst-quiet-v7-fresh-cooldown"
+COUNTER_VERSION = "burst-quiet-v7-frame-guards"
 
 
 @dataclass(frozen=True)
@@ -180,9 +180,8 @@ class ExperimentalCounter:
             self._invalidate("Gecersiz zaman; yeniden kalibrasyon")
             self._last_time = None
             return False
+        same_time = self._last_time is not None and now == self._last_time
         if self._last_time is not None:
-            if now == self._last_time:
-                return False
             if now < self._last_time:
                 self._invalidate("Zaman geri gitti; yeniden kalibrasyon")
             elif now - self._last_time > self.settings.max_gap_seconds:
@@ -221,6 +220,10 @@ class ExperimentalCounter:
             self._invalidate("Konum sicramasi; yeniden kalibrasyon")
         self._slot = target.slot
         self._last_point = point
+        # Aynı okuma birden çok paket taşıyabilir. Her paketin takip güvenliğini
+        # denetle; ancak ortak bilgisayar zamanı süre/örnek sayısını ilerletmesin.
+        if same_time:
+            return False
 
         # Durum akışı: baseline (referans bul) -> ready (hazır) -> burst (hareket)
         # -> cooldown (sayım sonrası bekle) -> ready. Uzayan aday recover'a,

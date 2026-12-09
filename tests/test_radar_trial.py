@@ -84,7 +84,7 @@ class TrialTests(unittest.TestCase):
             self.assertEqual(summary["single_target_active_frames"], 1)
             self.assertEqual(summary["settings"]["motion_speed_cm_s"], 12)
             self.assertEqual(summary["settings"]["displacement_mm"], 30)
-            self.assertEqual(summary["counter_version"], "burst-quiet-v7-fresh-cooldown")
+            self.assertEqual(summary["counter_version"], "burst-quiet-v7-frame-guards")
             recorder.report_actual(0)
             self.assertEqual(json.loads(recorder.summary_path.read_text(encoding="utf-8"))["reported_jump_count"], 0)
             with recorder.base.with_suffix(".csv").open(encoding="utf-8") as stream:

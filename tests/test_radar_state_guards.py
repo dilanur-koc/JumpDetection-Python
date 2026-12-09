@@ -49,6 +49,34 @@ class RadarStateGuardTests(unittest.TestCase):
         self.assertTrue(counter.ready)
         self.assertEqual(counter.count, 1)
 
+    def test_same_timestamp_still_validates_each_frames_tracking(self):
+        cases = (
+            ([], "Hedef yok"),
+            ([target(), target(10, slot=2)], "Birden fazla hedef"),
+            ([target(100, slot=2)], "Hedef yuvasi degisti"),
+            ([target(1500)], "Konum sicramasi"),
+            ([target(y=3000)], "Oyun alaninda hedef yok"),
+            ([target(float("nan"))], "Gecersiz hedef verisi"),
+        )
+        for bad_targets, status in cases:
+            with self.subTest(status=status):
+                counter = self.calibrated(CounterSettings(max_distance_mm=2500))
+                counter.update(1.2, [target(80, 24)])
+                self.assertFalse(counter.update(1.2, bad_targets))
+                self.assertIn(status, counter.status)
+                for now, x, speed in ((1.3, 100, 24), (1.4, 90, 0), (1.52, 90, 0)):
+                    self.assertFalse(counter.update(now, [target(x, speed)]))
+                self.assertEqual(counter.count, 0)
+                # Güvenlik iptali sayacı kalıcı olarak kilitlememeli: tam, taze
+                # kalibrasyondan sonraki bağımsız hareket yeniden sayılabilir.
+                for i in range(16, 29):
+                    counter.update(i / 10, [target(90)])
+                self.assertTrue(counter.ready)
+                for now, x, speed in ((3.0, 180, 16), (3.1, 190, 24),
+                                       (3.2, 185, 0), (3.32, 185, 0)):
+                    counter.update(now, [target(x, speed)])
+                self.assertEqual(counter.count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
