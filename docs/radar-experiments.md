@@ -44,7 +44,7 @@ takibi suruyorsa kisa durulmadan sonra yeni aday degerlendirilebilir.
 Hedef gercekten kaybolursa yine baslangic kalibrasyonu gerekir.
 6 Kasim'da kullanici istegiyle hiz 16'dan 12 cm/sn'ye, duzlemsel yer
 degistirme 60'tan 30 mm'ye indirildi. Sure ve taze ornek kontrolleri korundu.
-Yeni denemelerin ozetinde `counter_version=burst-quiet-v6-demo-confirmation` saklanir.
+Yeni denemelerin ozetinde `counter_version=burst-quiet-v7-fresh-reference` saklanir.
 Onceki v1/v2 kayitlari eski ayarlar ve sonuclariyla korunur. Daha dusuk esikler
 kucuk hareketleri denemek icindir; fiziksel ziplama dogrulugu saglamaz ve
 yurumede yanlis sayimi artirabilir. Acik radar penceresi yeni kodu almaz;

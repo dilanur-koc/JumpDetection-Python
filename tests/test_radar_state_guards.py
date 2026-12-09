@@ -1,0 +1,42 @@
+"""Sayaç sınır durumları; gerçek zıplama doğruluğu ölçülmez."""
+import unittest
+
+from radar.counter import CounterSettings, ExperimentalCounter
+from radar.protocol import Target
+
+
+def target(x=0, speed=0, slot=1, y=1000):
+    return Target(slot, True, x, y, speed, 320)
+
+
+class RadarStateGuardTests(unittest.TestCase):
+    def calibrated(self, settings=None):
+        counter = ExperimentalCounter(settings)
+        for i in range(12):
+            counter.update(i / 10, [target()])
+        self.assertTrue(counter.ready)
+        return counter
+
+    def test_slow_drift_cannot_supply_displacement_for_a_later_small_bout(self):
+        for settings in (CounterSettings(), CounterSettings.for_demo()):
+            with self.subTest(demo=settings.demo_mode):
+                counter = self.calibrated(settings)
+                # Hazır beklerken küçük adımlarla uzaklaşılan eski konum, yeni
+                # hareketin yer değiştirmesi olarak kullanılamaz.
+                for i in range(1, 16):
+                    self.assertFalse(counter.update(1.1 + i / 10, [target(i * 10, 8)]))
+                for now, x, speed in ((2.7, 152, 16), (2.8, 155, 16),
+                                       (2.9, 155, 0), (3.02, 155, 0),
+                                       (3.2, 155, 0), (3.32, 155, 0)):
+                    self.assertFalse(counter.update(now, [target(x, speed)]))
+                self.assertEqual(counter.count, 0)
+                # Gerçekten yeterli düzlemsel hareketi tamamen susturan bir
+                # düzeltme de kabul edilmez; aynı eşiklerle bir sonraki aday sayılır.
+                for now, x, speed in ((3.4, 200, 16), (3.5, 210, 24),
+                                       (3.6, 205, 0), (3.72, 205, 0)):
+                    counter.update(now, [target(x, speed)])
+                self.assertEqual(counter.count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

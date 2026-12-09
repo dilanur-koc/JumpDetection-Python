@@ -11,7 +11,7 @@ from statistics import median
 
 
 # Kayıtlar, eski ve yeni kurallarla alınan sonuçları ayırt edebilsin.
-COUNTER_VERSION = "burst-quiet-v6-demo-confirmation"
+COUNTER_VERSION = "burst-quiet-v7-fresh-reference"
 
 
 @dataclass(frozen=True)
@@ -255,6 +255,12 @@ class ExperimentalCounter:
                 self.ready = True
                 self.status = "Hazir"
             return False
+
+        if self._mode == "ready" and speed <= self.settings.quiet_speed_cm_s:
+            # Sayılacak yer değiştirme eski kalibrasyondan biriken sürüklenme
+            # değildir. Yeni hareketin referansı son taze, sakin ölçüm olsun;
+            # hareket başlayınca bu referans durulma sonuna kadar sabit kalır.
+            self._baseline = point
 
         if self.settings.demo_mode and self._mode == "ready":
             displacement = self._distance(point, self._baseline)

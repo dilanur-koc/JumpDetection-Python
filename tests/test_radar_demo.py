@@ -45,9 +45,10 @@ class DemoTests(unittest.TestCase):
         self.assertFalse(c.update(1.2, [target(90, 39)]))
         self.assertFalse(c.update(1.2, [target(90, 39)]))
         self.assertFalse(c.update(1.3, [target(90, 8)]))
-        self.assertFalse(c.update(1.4, [target(95, 24)]))
+        # x=90'da duruldu: yeni aday son sakin konumdan en az 15 mm ilerlemeli.
+        self.assertFalse(c.update(1.4, [target(115, 24)]))
         self.assertEqual(c.count, 0)
-        self.assertTrue(c.update(1.5, [target(95, 24)]))
+        self.assertTrue(c.update(1.5, [target(120, 24)]))
 
     def test_demo_requires_quiet_and_cooldown_before_rearming(self):
         c = self.calibrated()
