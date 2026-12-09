@@ -11,7 +11,7 @@ from statistics import median
 
 
 # Kayıtlar, eski ve yeni kurallarla alınan sonuçları ayırt edebilsin.
-COUNTER_VERSION = "burst-quiet-v7-fresh-reference"
+COUNTER_VERSION = "burst-quiet-v7-fresh-cooldown"
 
 
 @dataclass(frozen=True)
@@ -338,6 +338,9 @@ class ExperimentalCounter:
                 "displacement_mm": self._peak_displacement,
             }
             self._mode = "cooldown"
+            # Yeni hazır oluş, bu hareketi bitiren eski durulma örneklerini
+            # kullanamaz; sayımdan sonra yeniden taze ve kararlı örnekler gerekir.
+            self._quiet_points = []
             self.status = "Aday sayildi; bekleme"
             return True
         # Durulan hareket koşulları sağlamadıysa sayma; yeni konumdan devam et.

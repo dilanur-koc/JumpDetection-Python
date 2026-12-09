@@ -37,6 +37,18 @@ class RadarStateGuardTests(unittest.TestCase):
                     counter.update(now, [target(x, speed)])
                 self.assertEqual(counter.count, 1)
 
+    def test_normal_cooldown_requires_two_new_quiet_samples(self):
+        counter = self.calibrated()
+        for now, x, speed in ((1.2, 80, 16), (1.3, 100, 24),
+                               (1.4, 90, 0), (1.52, 90, 0)):
+            counter.update(now, [target(x, speed)])
+        self.assertEqual(counter.count, 1)
+        counter.update(1.8, [target(90)])
+        self.assertFalse(counter.ready)
+        counter.update(1.92, [target(90)])
+        self.assertTrue(counter.ready)
+        self.assertEqual(counter.count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
