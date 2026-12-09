@@ -55,6 +55,47 @@ Ozet gercek sayiyi, radar aday sayisini, ayarlari ve tek hedef gorulen aktif
 olcum sayisini ayri tutar. Bu kayitlar disinda daha onceki etiketli ama
 kesin ziplama zamanlari bilinmeyen kayitlardan basarim orani cikarilmamalidir.
 
+### 8 Aralık 2026 — durum makinesi düzeltmeleri
+
+Seri hatta sıfır bayt sorunu TX/RX bağlantısı düzeltildikten sonra giderildi.
+Sonraki sayaç incelemesinde dört ayrı yazılım sorunu sentetik örneklerle yeniden
+üretildi: hazır beklerken bayat kalan hareket referansı, normal cooldown'a taşınan
+eski durulma örnekleri, aynı zaman damgalı ikinci pakette atlanan takip kontrolleri
+ve genel kalibrasyon mesajının örttüğü yeniden kalibrasyon nedenleri.
+
+v7'de yeni hareketin yer değiştirme referansı son taze sakin ölçümdür; hareket
+başlayınca durulma sonuna kadar sabit tutulur. Böylece eski referanstan biriken
+yavaş sürüklenme yeni harekete eklenmez. Bu yöntem tek bir sakin konum ölçümünü
+kullanır; her tür konum gürültüsünü veya insan hareketini sınıflandırdığı iddia edilmez.
+Normal sayımdan sonra durulma listesi temizlenir. Eşit bilgisayar zamanına sahip
+paketlerin her birinde hedef/alan/yuva/konum güvenliği denetlenir; ancak bu paketler
+süre veya ardışık örnek sayısını ilerletmez. Geçersizleşme nedeni ilk pakette
+görünür kalır; ilk geçerli sakin paket yine kalibrasyona katılır.
+
+Hız, yer değiştirme, kalibrasyon, durulma ve bekleme eşikleri değiştirilmedi;
+kamera, Unity ve UDP olay sözleşmesi korunur. `tests/test_radar_state_guards.py`
+dört hata sınıfını ve güvenli yeniden toparlanmayı sınar. Yeni sınır testleri eski
+kodda 13 alt vakada başarısız oldu; düzeltmeler sonrasında 121 test geçti.
+
+Çevrimdışı ana kayıt karşılaştırması:
+
+| Kayıt | Önceki v6 aday sayısı | Yeni v7 aday sayısı | Not |
+| --- | --- | --- | --- |
+| `20261208_141654_104216_trial` | 9 | 7 | Ham veri 1.453 paket; v6, özgün CSV/olaylarla birebir eşleşti. |
+| `20261106_120808_465267_trial` | 11 | 9 | Bir birleşik okuma içeriyor; bu sütunlar aynı kayıtlı eşiklerle v6/v7 tekrarlarıdır. |
+| `20261208_141044_371081_trial` | 0 | 0 | 224 geçerli, boş hedef raporu. |
+
+Ana kayıtta 54.360 ve 123.422 saniyedeki eski adaylar artık sayılmıyor. Buna
+karşılık 95.578 saniyedeki adayın son sakin konumdan farkı yaklaşık 35.8 mm olduğu
+için korunuyor; yalnız ilk hızlı örnekten sonraki 28.6 mm değişime bakarak bu adayı
+30 mm altında diye reddetmek doğru olmaz. Bunlar radar düzlemindeki hesaplamalardır,
+fiziksel zıplama ölçümü değildir. Gerçek zıplama sayısı ve kişi kimliği bilinmediği
+için 9 → 7 sonucu bir doğruluk veya hassasiyet artışı olarak sunulmaz.
+
+Geçmiş CSV/JSONL/özetler yeniden yazılmadı. Farklı eski algoritmayla kaydedilmiş veya
+seri veri gelmeyen GUI turları içeren geçmiş kayıtların CSV durumları v6 ile bile
+ayrışabilir; ham tekrar, veri gelmeyen tüm GUI zamanlayıcı çağrılarını yeniden kurmaz.
+
 ### Sadece veri izleme ve kayit
 
 #### Kablo ayırmadan bağlantı kontrolü
@@ -92,7 +133,6 @@ gelen akış durursa “Veri akışı kesildi” der. Bunlar hedef/kalibrasyon h
 olarak gösterilmez. `serial_link` özet alanı port, baud, bayt ve paket sayılarını saklar.
 Gerçek hedef görüldüğü hâlde kalibrasyon tamamlanmazsa “Sabit hedef bulunamadı”
 sonucu korunur. Bu kontrol fiziksel zıplama doğruluğunu ölçmez.
-
 
 ```powershell
 python -m pip install -r requirements-radar.txt
