@@ -91,7 +91,9 @@ class WindowControllerTests(unittest.TestCase):
                 self.assertEqual(window.clock.phase, "prepare")
                 self.assertFalse(window.counter.ready)
                 self.assertEqual(len(window.counter._baseline_points), 1)
-                self.assertEqual(window.recorder.frame.call_args.args[3], "Kalibrasyon: sabit durun")
+                expected_status = ("Kalibrasyon: sabit durun" if previous_frame is None
+                                   else "Veri araligi; yeniden kalibrasyon")
+                self.assertEqual(window.recorder.frame.call_args.args[3], expected_status)
 
     def test_failed_restart_does_not_show_previous_session_measurements(self):
         window = self.make_window()

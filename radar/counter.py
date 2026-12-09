@@ -11,7 +11,7 @@ from statistics import median
 
 
 # Kayıtlar, eski ve yeni kurallarla alınan sonuçları ayırt edebilsin.
-COUNTER_VERSION = "burst-quiet-v7-frame-guards"
+COUNTER_VERSION = "burst-quiet-v7-state-guards"
 
 
 @dataclass(frozen=True)
@@ -181,11 +181,14 @@ class ExperimentalCounter:
             self._last_time = None
             return False
         same_time = self._last_time is not None and now == self._last_time
+        invalidated_reason = None
         if self._last_time is not None:
             if now < self._last_time:
-                self._invalidate("Zaman geri gitti; yeniden kalibrasyon")
+                invalidated_reason = "Zaman geri gitti; yeniden kalibrasyon"
+                self._invalidate(invalidated_reason)
             elif now - self._last_time > self.settings.max_gap_seconds:
-                self._invalidate("Veri araligi; yeniden kalibrasyon")
+                invalidated_reason = "Veri araligi; yeniden kalibrasyon"
+                self._invalidate(invalidated_reason)
         self._last_time = now
         active = [target for target in targets if target.present]
         minimum, maximum = self.settings.min_distance_mm, self.settings.max_distance_mm
@@ -214,10 +217,12 @@ class ExperimentalCounter:
             self._invalidate("Gecersiz hedef verisi")
             return False
         if self._slot is not None and self._slot != target.slot:
-            self._invalidate("Hedef yuvasi degisti; yeniden kalibrasyon")
+            invalidated_reason = "Hedef yuvasi degisti; yeniden kalibrasyon"
+            self._invalidate(invalidated_reason)
         if (self._last_point is not None and self._distance(
                 point, self._last_point) > self.settings.max_step_mm):
-            self._invalidate("Konum sicramasi; yeniden kalibrasyon")
+            invalidated_reason = "Konum sicramasi; yeniden kalibrasyon"
+            self._invalidate(invalidated_reason)
         self._slot = target.slot
         self._last_point = point
         # Aynı okuma birden çok paket taşıyabilir. Her paketin takip güvenliğini
@@ -229,7 +234,9 @@ class ExperimentalCounter:
         # -> cooldown (sayım sonrası bekle) -> ready. Uzayan aday recover'a,
         # gerçek takip bozulması ise baseline'a döner.
         if self._mode == "baseline":
-            self.status = "Kalibrasyon: sabit durun"
+            # Hatanın görüldüğü ilk geçerli paketi kalibrasyona katarken nedeni
+            # CSV/arayüzde koru. Sonraki normal paket genel hazırlık durumuna döner.
+            self.status = invalidated_reason or "Kalibrasyon: sabit durun"
             if speed > self.settings.quiet_speed_cm_s:
                 self._baseline_points = []
                 return False

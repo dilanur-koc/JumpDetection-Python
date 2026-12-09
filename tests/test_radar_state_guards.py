@@ -77,6 +77,20 @@ class RadarStateGuardTests(unittest.TestCase):
                     counter.update(now, [target(x, speed)])
                 self.assertEqual(counter.count, 1)
 
+    def test_recalibration_reason_is_visible_on_the_triggering_frame(self):
+        cases = ((.5, target(), "Zaman geri gitti"),
+                 (2.0, target(), "Veri araligi"),
+                 (1.2, target(slot=2), "Hedef yuvasi degisti"),
+                 (1.2, target(1200), "Konum sicramasi"))
+        for now, sample, reason in cases:
+            with self.subTest(reason=reason):
+                counter = self.calibrated()
+                self.assertFalse(counter.update(now, [sample]))
+                self.assertFalse(counter.ready)
+                self.assertIn(reason, counter.status)
+                counter.update(now + .1, [sample])
+                self.assertEqual(counter.status, "Kalibrasyon: sabit durun")
+
 
 if __name__ == "__main__":
     unittest.main()
