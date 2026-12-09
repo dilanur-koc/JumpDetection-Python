@@ -40,11 +40,13 @@ class RadarWindow:
         self.parser = FrameParser()
         self.after_id = None
         self.last_frame = None
+        self.bytes_received = 0
+        self.frames_received = 0
         self.reported_error = None
         # Burada pencereyi oluşturuyoruz. Seri port Başlat'a basılana kadar açılmaz.
         root.title("Radar — DEMO hareket kontrolü" if demo_game else "Radar — Sürekli oyun" if game_port is not None else "Radar denemesi — deneysel sayaç")
-        root.geometry("740x780")
-        root.minsize(650, 770)
+        root.geometry("740x810")
+        root.minsize(650, 800)
         root.protocol("WM_DELETE_WINDOW", self.close)
         body = ttk.Frame(root, padding=22)
         body.pack(fill="both", expand=True)
@@ -80,6 +82,8 @@ class RadarWindow:
         self.instruction.pack(pady=10)
         self.telemetry = ttk.Label(body, text=f"{port} · Başlatılmadı", wraplength=650)
         self.telemetry.pack(pady=5)
+        self.link_status = ttk.Label(body, text=self.link_text(), wraplength=650)
+        self.link_status.pack()
         self.status = ttk.Label(body, text="Önce varsa kamera penceresini Q ile kapat.", wraplength=650)
         self.status.pack()
         self.game_status = ttk.Label(body, text=(f"Oyun: 127.0.0.1:{game_port} · deneysel radar girdisi"
@@ -122,12 +126,16 @@ class RadarWindow:
             # timeout=0 okumayı bekletmez; pencerenin düğmeleri ve saati çalışır.
             # Baud ve 8N1 ayarları radarın veri çıkışıyla eşleşmelidir.
             self.connection = serial.Serial(port=None, baudrate=self.baud, timeout=0,
-                                            bytesize=8, parity="N", stopbits=1)
+                                            bytesize=8, parity="N", stopbits=1,
+                                            xonxoff=False, rtscts=False, dsrdtr=False)
             self.connection.port = self.port
             self.connection.dtr = False
             self.connection.rts = False
             self.connection.open()
             self.parser = FrameParser()
+            self.bytes_received = 0
+            self.frames_received = 0
+            self.link_status.config(text=self.link_text())
             # Seçim, kaydın hangi deney türüne ait olduğunu belirtir.
             label, instruction = EXPERIMENTS[self.mode.get()]
             self.recorder = TrialRecorder(self.output, label, self.counter.settings,
@@ -188,13 +196,17 @@ class RadarWindow:
                 self.counter.begin_trial()
                 self.recorder.summary["active_started_elapsed_s"] = now - self.started_at
             waiting = self.connection.in_waiting
-            if waiting:
+            # timeout=0 olduğu için tampon boş görünse de bir bayt istemek bekletmez.
+            # Tampon sorgusu ile okuma arasında gelen baytı bir sonraki tura erteleme.
+            data = self.connection.read(min(max(waiting, 1), 4096))
+            if data:
                 # Her okumada sınırlı veri al. Bir okumada eksik veya birden çok
                 # paket olabilir; parser bunları ayırıp tamamlanmış paketleri verir.
-                data = self.connection.read(min(waiting, 4096))
+                self.bytes_received += len(data)
                 elapsed = now - self.started_at
                 record = self.recorder.chunk(elapsed, data, phase)
                 for frame in self.parser.feed(data):
+                    self.frames_received += 1
                     targets = decode_frame(frame)
                     self.last_frame = now
                     detected = self.counter.update(elapsed, targets)
@@ -225,7 +237,13 @@ class RadarWindow:
                     self.telemetry.config(text=limit + (" | ".join(readings) or "Hedef yok"))
             if self.last_frame is None or now - self.last_frame > 0.4:
                 self.counter.update(now - self.started_at, [])
-                self.telemetry.config(text="Veri yok / paketler kesildi")
+                self.telemetry.config(text=(
+                    "Seri veri gelmiyor — hedef ve kalibrasyon henüz değerlendirilemiyor."
+                    if not self.bytes_received else
+                    "Bayt geliyor, geçerli LD2450 paketi yok — baud/veri biçimini kontrol et."
+                    if not self.frames_received else
+                    "Radar paketleri kesildi — yeni ölçüm bekleniyor."))
+            self.link_status.config(text=self.link_text())
             self.count_label.config(text=str(self.counter.count) if phase == "active" else "0")
             # Hazırlık ve aktif deney için kullanıcıya farklı renk/yönerge göster.
             if phase == "prepare":
@@ -256,12 +274,18 @@ class RadarWindow:
                                   else f"Kalan süre: {math.ceil(self.clock.remaining(now))} sn")
                 self.instruction.config(text="Oyun modunda istediğin zaman hareket et.\nTakip kesilirse sabit durarak yeniden kalibrasyonu bekle."
                                         if getattr(self, "session_continuous", False) else EXPERIMENTS[self.mode.get()][1])
-            self.status.config(text=f"{self.counter.status} · Y, dikey zıplama yüksekliği değildir.")
+            self.status.config(text=(f"{self.counter.status} · Y, dikey zıplama yüksekliği değildir."
+                                     if self.last_frame is not None and now - self.last_frame <= 0.4 else
+                                     "Geçerli seri akış bekleniyor; zıplamana gerek yok."))
             self.after_id = self.root.after(30, self.poll)
         except (OSError, ValueError) as exc:
             self.reported_error = str(exc)
             self.finish("error")
             self.status.config(text=f"Okuma hatası: {exc}")
+
+    def link_text(self):
+        return (f"{self.port} · {self.baud} 8N1 · RX {self.bytes_received} bayt · "
+                f"Geçerli paket {self.frames_received}")
 
     def publish_game_event(self):
         # Yalnız sayılan aktif aday buraya gelir; her radar paketi zıplama isteği değildir.
@@ -289,6 +313,14 @@ class RadarWindow:
 
     def finish(self, reason):
         # Düğme, süre sonu, hata veya pencerenin kapanması bu ortak temizliği kullanır.
+        # Sıfır seri baytı, radarda hedef yokmuş veya kullanıcı sabit durmamış gibi sunma.
+        if reason == "no_baseline":
+            if not self.bytes_received:
+                reason = "no_serial_data"
+            elif not self.frames_received:
+                reason = "no_valid_frames"
+            elif self.last_frame is None or time.monotonic() - self.last_frame > 0.4:
+                reason = "serial_stalled"
         cleanup_errors = []
         if self.game_publisher is not None:
             publisher = self.game_publisher
@@ -318,6 +350,11 @@ class RadarWindow:
         self.clock.phase = reason
         self.active_announced = False
         if self.recorder is not None and self.recorder.summary["finish_reason"] == "in_progress":
+            self.recorder.summary["serial_link"] = {
+                "port": self.port, "baud": self.baud, "rx_bytes": self.bytes_received,
+                "valid_frames": self.frames_received,
+                "format": "8N1", "flow_control": "none",
+            }
             self.recorder.summary["active_duration_s"] = (max(0.0, time.monotonic() - self.clock.active_at)
                                                           if self.clock.active_at is not None else 0.0)
             if self.reported_error:
@@ -331,10 +368,18 @@ class RadarWindow:
             else:
                 self.save_button.config(state="normal")
                 self.saved.config(text=f"Kayıt: {self.recorder.summary_path}")
-        titles = {"done": "BİTTİ — DUR", "stopped": "DURDURULDU", "no_baseline": "BAŞLAMADI — Sabit hedef bulunamadı", "error": "DENEME BAŞARISIZ"}
+        titles = {"done": "BİTTİ — DUR", "stopped": "DURDURULDU",
+                  "no_baseline": "BAŞLAMADI — Sabit hedef bulunamadı",
+                  "no_serial_data": "BAŞLAMADI — Seri veri gelmedi",
+                  "no_valid_frames": "BAŞLAMADI — Geçerli paket yok",
+                  "serial_stalled": "BAŞLAMADI — Veri akışı kesildi",
+                  "error": "DENEME BAŞARISIZ"}
         self.banner.config(text=titles.get(reason, "DURDURULDU"), fg="#a52020")
         self.timer.config(text="Sayım durdu. Sonuç aşağıda sabit kalır.")
-        if reason == "no_baseline":
+        link_errors = {"no_serial_data", "no_valid_frames", "serial_stalled"}
+        if reason in link_errors:
+            self.status.config(text=self.link_text())
+        elif reason == "no_baseline":
             self.status.config(text=f"Son radar durumu: {self.counter.status}")
         elif self.recorder is not None:
             frames = self.recorder.summary["active_frames"]
@@ -342,7 +387,9 @@ class RadarWindow:
             self.status.config(text=f"Tek hedef görülen ölçüm: {tracked}/{frames}. Yalnızca aday sayımıdır.")
         if cleanup_errors:
             self.status.config(text=" | ".join(cleanup_errors))
-        if reason == "no_baseline":
+        if reason in link_errors:
+            self.instruction.config(text="Zıplama gerekmiyor. Önce seri akışı doğrula; --diagnose yalnız dinleyerek bağlantıyı kontrol eder.")
+        elif reason == "no_baseline":
             self.instruction.config(text="Alan içinde tek kişi olsun. Üstteki mesafeye göre oyun alanını ayarla ve Başlat'a bas.")
         else:
             self.instruction.config(text="Artık zıplama. Gerçek zıplama sayını yazıp Sonucu kaydet düğmesine bas.")

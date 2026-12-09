@@ -4,10 +4,11 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from types import ModuleType
+from unittest.mock import Mock, patch
 
 from radar.protocol import FrameParser, decode_frame, signed_value
-from radar.__main__ import main
+from radar.__main__ import live_chunks, main
 
 
 # Hi-Link manual section 6 example: X=-782 mm, Y=1713 mm, speed=-16 cm/s.
@@ -94,3 +95,22 @@ class RadarRangeCliTests(unittest.TestCase):
                      ["--counter-window", "--max-distance-mm", "0"]):
             with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 main(args)
+
+
+class SerialDiagnosticsTests(unittest.TestCase):
+    def test_live_reader_uses_8n1_without_flow_control_or_commands(self):
+        stub = ModuleType("serial")
+        connection = Mock(in_waiting=0)
+        connection.read.return_value = b"x"
+        stub.Serial = Mock(return_value=connection)
+        with patch.dict("sys.modules", {"serial": stub}), patch("radar.__main__.time.monotonic", side_effect=[0, .1, .2, 1]):
+            records = list(live_chunks("COM5", 256000, .5))
+        self.assertEqual(records[0]["hex"], "78")
+        stub.Serial.assert_called_once_with(port=None, baudrate=256000, timeout=.25,
+                                            bytesize=8, parity="N", stopbits=1,
+                                            xonxoff=False, rtscts=False, dsrdtr=False)
+        self.assertFalse(connection.dtr)
+        self.assertFalse(connection.rts)
+        connection.read.assert_called_once_with(1)
+        connection.write.assert_not_called()
+        connection.close.assert_called_once()

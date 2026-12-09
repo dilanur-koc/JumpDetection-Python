@@ -34,7 +34,8 @@ def live_chunks(port, baud, seconds):
     # 8N1: 8 veri biti, eşlik biti yok, 1 dur biti; baud aktarım hızıdır.
     # Kısa okuma zaman aşımı, veri gelmese de süre kontrolüne dönmemizi sağlar.
     connection = serial.Serial(port=None, baudrate=baud, timeout=0.25,
-                               bytesize=8, parity="N", stopbits=1)
+                               bytesize=8, parity="N", stopbits=1,
+                               xonxoff=False, rtscts=False, dsrdtr=False)
     connection.port = port
     # Kontrol hatlarını kapalı tutarız; bu okuyucu radara ayar komutu göndermez.
     connection.dtr = False
@@ -63,6 +64,8 @@ def replay_chunks(path):
     with path.open(encoding="utf-8") as stream:
         for line in stream:
             yield json.loads(line)
+
+
 
 
 def main(argv=None):
@@ -108,6 +111,7 @@ def main(argv=None):
     raw_path = args.output / (stamp + ".jsonl")
     frame_parser = FrameParser()
     count = 0
+    received = 0
     last_display = -1.0
     print(f"Etiket: {args.label} | {args.replay or args.port} | Sure: {args.seconds}s", flush=True)
     print("X/Y: radar duzleminde mm; hiz: cm/s. Y ziplama yuksekligi degildir.", flush=True)
@@ -118,6 +122,7 @@ def main(argv=None):
             writer = csv.writer(csv_file)
             writer.writerow(["utc", "elapsed_s", "label", "frame", "slot", "present", "x_mm", "y_mm", "speed_cm_s", "resolution_mm"])
             for record in source:
+                received += len(bytes.fromhex(record["hex"]))
                 raw_file.write(json.dumps({**record, "label": args.label, "port": args.port, "baud": args.baud}) + "\n")
                 # Çerçevenin zamanı son parçasının bilgisayarda okunma zamanıdır.
                 # CSV boş yuvaları da yazar; hedef kaybolması kayıtta görünür kalır.
@@ -140,10 +145,11 @@ def main(argv=None):
         return 1
     finally:
         source.close()
-    print(f"Paket: {count} | Atilan bayt: {frame_parser.discarded_bytes} | Eksik kalan bayt: {len(frame_parser.buffer)}")
+    print(f"Alinan bayt: {received} | Paket: {count} | Atilan bayt: {frame_parser.discarded_bytes} | Eksik kalan bayt: {len(frame_parser.buffer)}")
     if not count:
         # Portun açılması tek başına başarı değildir; geçerli paket de alınmalıdır.
-        print("Gecerli paket yok; port, besleme, TX-RX ve baud ayarini kontrol edin.")
+        print("Seri veri gelmedi; hedef ve kalibrasyon degerlendirilemez." if not received else
+              "Bayt geldi fakat gecerli LD2450 paketi yok; baud ve veri bicimini kontrol edin.")
         return 2
     return 0
 
