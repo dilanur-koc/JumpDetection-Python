@@ -66,6 +66,38 @@ def replay_chunks(path):
             yield json.loads(line)
 
 
+def diagnose_connection(port, seconds=2.0):
+    """Desteklenen hızlarda yalnızca dinle; radara komut/ayar gönderme."""
+    results = []
+    for baud in (256000, 9600, 19200, 38400, 57600, 115200, 230400, 460800):
+        parser = FrameParser()
+        row = {"baud": baud, "rx_bytes": 0, "valid_frames": 0, "sample_hex": ""}
+        source = live_chunks(port, baud, seconds)
+        try:
+            for record in source:
+                data = bytes.fromhex(record["hex"])
+                row["rx_bytes"] += len(data)
+                row["sample_hex"] = (row["sample_hex"] + data.hex())[:64]
+                row["valid_frames"] += len(parser.feed(data))
+        except (OSError, ValueError, RuntimeError) as exc:
+            row["error"] = str(exc)
+        finally:
+            source.close()
+        row["discarded_bytes"] = parser.discarded_bytes
+        row["trailing_bytes"] = len(parser.buffer)
+        results.append(row)
+        print(f"{port} | {baud} 8N1 | RX {row['rx_bytes']} bayt | "
+              f"Gecerli paket {row['valid_frames']}" +
+              (f" | Hata: {row['error']}" if "error" in row else ""), flush=True)
+        # Kullanımdaki veya açılamayan bir portu sekiz kez tekrar açmaya çalışma.
+        if row.get("error") or row["valid_frames"]:
+            break
+    status = ("port_error" if any("error" in row for row in results) else
+              "valid_frames" if any(row["valid_frames"] for row in results) else
+              "bytes_without_frames" if any(row["rx_bytes"] for row in results) else
+              "no_serial_data")
+    return {"port": port, "mode": "passive_serial_scan", "seconds_per_baud": seconds,
+            "commands_sent": 0, "status": status, "results": results}
 
 
 def main(argv=None):
@@ -82,7 +114,17 @@ def main(argv=None):
     parser.add_argument("--game-port", type=udp_port, default=5065, help="Yerel oyun UDP portu (varsayilan: 5065)")
     parser.add_argument("--max-distance-mm", type=positive, help="Oyun alani yaricapi; demosuz varsayilan sinirsiz")
     parser.add_argument("--demo-game", action="store_true", help="Acikca secilen kolay radar hareket tetikleme; ziplama siniflandiricisi degildir")
+    parser.add_argument("--diagnose", action="store_true", help="8 desteklenen hizda 2'ser saniye yalniz dinle; ayar/komut gondermez")
     args = parser.parse_args(argv)
+    if args.diagnose:
+        if args.counter_window or args.replay or args.game_events or args.demo_game or args.max_distance_mm is not None:
+            parser.error("--diagnose yalniz seri baglanti kontroludur; pencere/oyun/kayit-tekrari secenekleriyle birlesmez")
+        report = diagnose_connection(args.port)
+        args.output.mkdir(parents=True, exist_ok=True)
+        path = args.output / (datetime.now().strftime("%Y%m%d_%H%M%S_%f") + "_connection.json")
+        path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"Tani: {report['status']} | Rapor: {path}")
+        return 0 if report["status"] == "valid_frames" else 1 if report["status"] == "port_error" else 2
     if args.demo_game and not (args.counter_window and args.game_events):
         parser.error("--demo-game icin --counter-window ve --game-events gerekli")
     if args.max_distance_mm is not None and not args.counter_window:

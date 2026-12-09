@@ -57,6 +57,29 @@ kesin ziplama zamanlari bilinmeyen kayitlardan basarim orani cikarilmamalidir.
 
 ### Sadece veri izleme ve kayit
 
+#### Kablo ayırmadan bağlantı kontrolü
+
+PySerial kurulu Python ile şu komut yalnızca seri hattı dinler:
+
+```powershell
+python -m radar --port COM5 --diagnose
+```
+
+Desteklenen sekiz baud hızında ikişer saniye dinler; geçerli paket bulunca
+durur. Radara komut, reset veya baud değiştirme isteği göndermez. Denenen hız
+yalnız bilgisayardaki okuyucunun hızıdır. COM portunu kullanan diğer ölçümler
+durdurulmuş olmalıdır. Sonuç `recordings/radar/*_connection.json` içine yazılır:
+
+- `valid_frames`: geçerli LD2450 raporu var; rapordaki hedefler boş olabilir.
+- `no_serial_data`: hiç bayt alınmadı; hedef veya kalibrasyon değerlendirilemez.
+- `bytes_without_frames`: bayt var, geçerli rapor yok; baud/veri biçimi incelenir.
+- `port_error`: port açılamadı veya okuma hatası oldu; tarama durur.
+
+Bulunan hız radara yazılmaz; sonraki komutta `--baud` ile seçilir.
+Çıkış kodu geçerli raporda 0, port hatasında 1, veri/rapor yokluğunda 2'dir.
+Portun açılması, adaptörün elektriksel RX/TX hattının çalıştığını tek başına kanıtlamaz.
+
+
 ```powershell
 python -m pip install -r requirements-radar.txt
 python -m radar --port COM5 --seconds 30 --label standing

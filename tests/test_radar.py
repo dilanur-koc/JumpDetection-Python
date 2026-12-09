@@ -8,7 +8,7 @@ from types import ModuleType
 from unittest.mock import Mock, patch
 
 from radar.protocol import FrameParser, decode_frame, signed_value
-from radar.__main__ import live_chunks, main
+from radar.__main__ import diagnose_connection, live_chunks, main
 
 
 # Hi-Link manual section 6 example: X=-782 mm, Y=1713 mm, speed=-16 cm/s.
@@ -98,6 +98,39 @@ class RadarRangeCliTests(unittest.TestCase):
 
 
 class SerialDiagnosticsTests(unittest.TestCase):
+    def test_passive_scan_finds_valid_report_without_target(self):
+        empty_frame = bytes.fromhex("AA FF 03 00" + " 00" * 24 + " 55 CC")
+        def source(port, baud, seconds):
+            if baud == 115200:
+                for chunk in (empty_frame[:9], empty_frame[9:]):
+                    yield {"hex": chunk.hex()}
+        with patch("radar.__main__.live_chunks", side_effect=source), contextlib.redirect_stdout(io.StringIO()):
+            result = diagnose_connection("COM5")
+        self.assertEqual(result["status"], "valid_frames")
+        self.assertEqual(result["results"][-1]["baud"], 115200)
+        self.assertEqual(result["results"][-1]["valid_frames"], 1)
+        self.assertEqual(result["results"][-1]["rx_bytes"], 30)
+        self.assertEqual(result["commands_sent"], 0)
+
+    def test_silence_and_wrong_format_are_separate_diagnostics(self):
+        for chunks, expected in (([], "no_serial_data"), ([{"hex": "112233"}], "bytes_without_frames")):
+            with self.subTest(expected=expected), contextlib.redirect_stdout(io.StringIO()):
+                def source(*args):
+                    yield from chunks
+                with patch("radar.__main__.live_chunks", side_effect=source):
+                    report = diagnose_connection("COM5")
+            self.assertEqual(report["status"], expected)
+            self.assertEqual(len(report["results"]), 8)
+
+    def test_port_error_stops_scan_without_repeated_open_attempts(self):
+        def source(*args):
+            raise OSError("port busy")
+            yield  # Aynı canlı kaynak sözleşmesi: hata ilk okumada oluşur.
+        with patch("radar.__main__.live_chunks", side_effect=source) as stream, contextlib.redirect_stdout(io.StringIO()):
+            report = diagnose_connection("COM5")
+        self.assertEqual(report["status"], "port_error")
+        stream.assert_called_once()
+
     def test_live_reader_uses_8n1_without_flow_control_or_commands(self):
         stub = ModuleType("serial")
         connection = Mock(in_waiting=0)
@@ -114,3 +147,14 @@ class SerialDiagnosticsTests(unittest.TestCase):
         connection.read.assert_called_once_with(1)
         connection.write.assert_not_called()
         connection.close.assert_called_once()
+
+    def test_diagnostic_cli_saves_report_and_rejects_game_or_replay(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = {"status": "no_serial_data", "commands_sent": 0}
+            with patch("radar.__main__.diagnose_connection", return_value=report), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["--diagnose", "--output", folder]), 2)
+            saved = json.loads(next(Path(folder).glob("*_connection.json")).read_text(encoding="utf-8"))
+            self.assertEqual(saved, report)
+        for args in (["--diagnose", "--game-events"], ["--diagnose", "--replay", "file"]):
+            with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                main(args)
