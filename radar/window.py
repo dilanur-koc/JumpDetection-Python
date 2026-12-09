@@ -425,9 +425,13 @@ class RadarWindow:
             self.root.destroy()
 
 
-def main(port="COM5", baud=256000, duration=20, output=Path("recordings/radar"), game_port=None, max_distance_mm=None, demo_game=False):
+def main(port="COM5", baud=256000, duration=20, output=Path("recordings/radar"), game_port=None, max_distance_mm=None, demo_game=False, standing_check=False):
     # mainloop pencere olaylarını işler; RadarWindow yalnızca radar kullanır.
     root = tk.Tk()
-    RadarWindow(root, port, baud, duration, output, game_port=game_port, max_distance_mm=max_distance_mm, demo_game=demo_game)
+    window = RadarWindow(root, port, baud, duration, output, game_port=game_port, max_distance_mm=max_distance_mm, demo_game=demo_game)
+    if standing_check:
+        # Bu açık CLI seçimi, fare/klavye kullanmadan sabit duruş kaydı başlatır.
+        window.mode.set("Sabit duruş")
+        root.after(300, window.start)
     root.mainloop()
     return 0

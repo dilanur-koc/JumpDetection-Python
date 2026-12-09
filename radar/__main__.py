@@ -115,9 +115,10 @@ def main(argv=None):
     parser.add_argument("--max-distance-mm", type=positive, help="Oyun alani yaricapi; demosuz varsayilan sinirsiz")
     parser.add_argument("--demo-game", action="store_true", help="Acikca secilen kolay radar hareket tetikleme; ziplama siniflandiricisi degildir")
     parser.add_argument("--diagnose", action="store_true", help="8 desteklenen hizda 2'ser saniye yalniz dinle; ayar/komut gondermez")
+    parser.add_argument("--standing-check", action="store_true", help="Sayac penceresinde sabit durus kontrolunu kendiliginden baslat; oyun olayi gondermez")
     args = parser.parse_args(argv)
     if args.diagnose:
-        if args.counter_window or args.replay or args.game_events or args.demo_game or args.max_distance_mm is not None:
+        if args.counter_window or args.replay or args.game_events or args.demo_game or args.standing_check or args.max_distance_mm is not None:
             parser.error("--diagnose yalniz seri baglanti kontroludur; pencere/oyun/kayit-tekrari secenekleriyle birlesmez")
         report = diagnose_connection(args.port)
         args.output.mkdir(parents=True, exist_ok=True)
@@ -125,6 +126,8 @@ def main(argv=None):
         path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"Tani: {report['status']} | Rapor: {path}")
         return 0 if report["status"] == "valid_frames" else 1 if report["status"] == "port_error" else 2
+    if args.standing_check and (not args.counter_window or args.game_events or args.demo_game):
+        parser.error("--standing-check icin --counter-window gerekli; oyun gonderimi/demo kapali olmali")
     if args.demo_game and not (args.counter_window and args.game_events):
         parser.error("--demo-game icin --counter-window ve --game-events gerekli")
     if args.max_distance_mm is not None and not args.counter_window:
@@ -144,6 +147,8 @@ def main(argv=None):
             options["demo_game"] = True
         if args.max_distance_mm is not None:
             options["max_distance_mm"] = args.max_distance_mm
+        if args.standing_check:
+            options["standing_check"] = True
         return window_main(args.port, args.baud, args.seconds, args.output, **options)
     args.output.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")

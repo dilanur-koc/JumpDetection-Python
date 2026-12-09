@@ -155,6 +155,13 @@ class SerialDiagnosticsTests(unittest.TestCase):
                 self.assertEqual(main(["--diagnose", "--output", folder]), 2)
             saved = json.loads(next(Path(folder).glob("*_connection.json")).read_text(encoding="utf-8"))
             self.assertEqual(saved, report)
-        for args in (["--diagnose", "--game-events"], ["--diagnose", "--replay", "file"]):
+        for args in (["--diagnose", "--game-events"], ["--diagnose", "--replay", "file"],
+                     ["--standing-check"], ["--counter-window", "--standing-check", "--game-events"]):
             with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 main(args)
+
+    def test_standing_check_launches_only_explicitly(self):
+        with patch("radar.window.main", return_value=0) as launch:
+            self.assertEqual(main(["--counter-window", "--standing-check"]), 0)
+            self.assertTrue(launch.call_args.kwargs["standing_check"])
+            self.assertNotIn("game_port", launch.call_args.kwargs)

@@ -79,6 +79,20 @@ Bulunan hız radara yazılmaz; sonraki komutta `--baud` ile seçilir.
 Çıkış kodu geçerli raporda 0, port hatasında 1, veri/rapor yokluğunda 2'dir.
 Portun açılması, adaptörün elektriksel RX/TX hattının çalıştığını tek başına kanıtlamaz.
 
+Zıplama istemeden, pencere açılınca kendiliğinden sabit duruş kaydı başlatmak için:
+
+```powershell
+python -m radar --counter-window --standing-check --port COM5 --baud 256000 --seconds 10
+```
+
+Bu seçim oyun gönderimi veya demo ile birleştirilemez. Pencere RX bayt sayısı
+ile geçerli paket sayısını ayrı gösterir. Hazırlıkta hiç bayt gelmezse
+“Seri veri gelmedi”, bayt olup paket yoksa “Geçerli paket yok”, daha önce
+gelen akış durursa “Veri akışı kesildi” der. Bunlar hedef/kalibrasyon hatası
+olarak gösterilmez. `serial_link` özet alanı port, baud, bayt ve paket sayılarını saklar.
+Gerçek hedef görüldüğü hâlde kalibrasyon tamamlanmazsa “Sabit hedef bulunamadı”
+sonucu korunur. Bu kontrol fiziksel zıplama doğruluğunu ölçmez.
+
 
 ```powershell
 python -m pip install -r requirements-radar.txt
