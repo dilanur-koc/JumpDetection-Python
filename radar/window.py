@@ -191,7 +191,9 @@ class RadarWindow:
             self.status.config(text=f"Port açılamadı: {exc}")
 
     def poll(self):
-        # Tkinter bu kısa kontrolü yaklaşık her 30 ms'de tekrar çağırır.
+        # Tkinter bu kısa kontrolü yaklaşık her 15 ms'de tekrar çağırır.
+        # Yalnız ek yazılım gecikmesini azaltır; algılama eşikleri ve yeniden
+        # hazır olma koşulları değişmez. Sensörün örnekleme hızını artırmaz.
         # Uzun bir while döngüsü kullanmadığımız için pencere donmadan güncellenir.
         self.after_id = None
         try:
@@ -299,7 +301,7 @@ class RadarWindow:
             self.status.config(text=(f"{self.counter.status} · Y, dikey zıplama yüksekliği değildir."
                                      if self.last_frame is not None and now - self.last_frame <= 0.4 else
                                      "Geçerli seri akış bekleniyor; zıplamana gerek yok."))
-            self.after_id = self.root.after(30, self.poll)
+            self.after_id = self.root.after(15, self.poll)
         except (OSError, ValueError) as exc:
             self.reported_error = str(exc)
             self.finish("error")
