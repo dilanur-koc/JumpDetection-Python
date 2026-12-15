@@ -8,6 +8,7 @@ from tkinter import messagebox, ttk
 
 from .counter import CounterSettings, ExperimentalCounter
 from .protocol import FrameParser, decode_frame
+from .serial_source import ThreadedSerialSource
 from .trial import TrialClock, TrialRecorder
 
 
@@ -30,6 +31,8 @@ class RadarWindow:
         self.root, self.port, self.baud = root, port, baud
         self.duration, self.output = duration, output
         self.connection = None
+        self.closing_connection = None
+        self.close_after_id = None
         self.recorder = None
         # Varsayılan deney yalnızca kaydeder. Oyun gönderimi komutla ayrıca açılır.
         self.game_port = game_port
@@ -107,6 +110,10 @@ class RadarWindow:
         self.saved.pack(pady=12)
 
     def start(self):
+        if getattr(self, "closing_connection", None) is not None:
+            self.check_serial_close()
+            if self.closing_connection is not None:
+                return
         # Önceki denemenin sayısını ve hata bilgisini yeni denemeye taşıma.
         self.recorder = None
         self.reported_error = None
@@ -127,15 +134,15 @@ class RadarWindow:
             self.counter = ExperimentalCounter(settings)
             self.session_continuous = self.continuous.get()
             session_duration = None if self.session_continuous else self.duration
-            import serial
             # timeout=0 okumayı bekletmez; pencerenin düğmeleri ve saati çalışır.
             # Baud ve 8N1 ayarları radarın veri çıkışıyla eşleşmelidir.
-            self.connection = serial.Serial(port=None, baudrate=self.baud, timeout=0,
+            self.connection = ThreadedSerialSource(port=None, baudrate=self.baud, timeout=0,
                                             bytesize=8, parity="N", stopbits=1,
                                             xonxoff=False, rtscts=False, dsrdtr=False)
             self.connection.port = self.port
             self.connection.dtr = False
             self.connection.rts = False
+            self.started_at = time.monotonic()
             self.connection.open()
             self.parser = FrameParser()
             # Seçim, kaydın hangi deney türüne ait olduğunu belirtir.
@@ -151,7 +158,6 @@ class RadarWindow:
                     "delivery": "UDP send only; no game acknowledgement",
                 }
                 self.game_status.config(text=f"Oyun: 127.0.0.1:{self.game_port} · deneysel radar girdisi")
-            self.started_at = time.monotonic()
             if self.session_continuous and settings.demo_mode:
                 self.clock = TrialClock(duration=None, preparation_limit=None)
             else:
@@ -201,15 +207,19 @@ class RadarWindow:
             # Tampon sorgusu ile okuma arasında gelen baytı bir sonraki tura erteleme.
             data = self.connection.read(min(max(waiting, 1), 4096))
             if data:
+                received_at = getattr(self.connection, "received_at", None)
+                if not isinstance(received_at, (int, float)):
+                    received_at = now
                 # Her okumada sınırlı veri al. Bir okumada eksik veya birden çok
                 # paket olabilir; parser bunları ayırıp tamamlanmış paketleri verir.
                 self.bytes_received += len(data)
-                elapsed = now - self.started_at
+                # Kuyruk gecikmesi ölçüm zamanı sayılmaz; işçinin alım zamanını koru.
+                elapsed = received_at - self.started_at
                 record = self.recorder.chunk(elapsed, data, phase)
                 for frame in self.parser.feed(data):
                     self.frames_received += 1
                     targets = decode_frame(frame)
-                    self.last_frame = now
+                    self.last_frame = received_at
                     detected = self.counter.update(elapsed, targets)
                     # Ham ölçümleri hazırlıkta da saklarız; aday olayları ve görünen
                     # sayaç yalnızca aktif deney aşamasında kayda/geçerli sayıya girer.
@@ -341,6 +351,8 @@ class RadarWindow:
             # Seri portu bırak; sonraki deney veya başka uygulama yeniden açabilsin.
             try:
                 self.connection.close()
+                if getattr(self.connection, "is_closed", True) is False:
+                    self.closing_connection = self.connection
             except OSError as exc:
                 cleanup_errors.append(f"Port kapatma: {exc}")
             finally:
@@ -402,7 +414,30 @@ class RadarWindow:
         self.continuous_box.config(state="normal")
         self.demo_box.config(state="normal")
         self.stop_button.config(state="disabled")
+        if getattr(self, "closing_connection", None) is not None:
+            self.check_serial_close()
         self.beep()
+
+    def check_serial_close(self):
+        # Eski işçi bitmeden yeni kayıt açıp COM erişim hatası üretme.
+        pending = getattr(self, "closing_connection", None)
+        if pending is None:
+            return
+        if pending.is_closed:
+            self.closing_connection = None
+            self.close_after_id = None
+            self.start_button.config(state="normal")
+            self.status.config(text=(f"Port kapatma hatası: {pending.close_error}"
+                                     if pending.close_error else "Seri port kapandı; ölçüm kaydı korundu."))
+            return
+        self.start_button.config(state="disabled")
+        self.status.config(text="Kayıt durdu; seri sürücünün kapanması bekleniyor. Uzarsa USB bağlantısını yenile.")
+        if getattr(self, "close_after_id", None) is None:
+            self.close_after_id = self.root.after(100, self.serial_close_tick)
+
+    def serial_close_tick(self):
+        self.close_after_id = None
+        self.check_serial_close()
 
     def save_actual(self):
         # Kullanıcının saydığı gerçek adet ile radarın aday adedini ayrı kaydet.
@@ -422,6 +457,9 @@ class RadarWindow:
             if self.connection is not None:
                 self.finish("window_closed")
         finally:
+            if getattr(self, "close_after_id", None) is not None:
+                self.root.after_cancel(self.close_after_id)
+                self.close_after_id = None
             self.root.destroy()
 
 

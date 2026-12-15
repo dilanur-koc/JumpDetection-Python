@@ -17,6 +17,15 @@ from radar.trial import TrialClock
 
 @unittest.skipIf(RadarWindow is None, "Tk kurulu degil")
 class WindowControllerTests(unittest.TestCase):
+    def setUp(self):
+        factory_patch = patch("radar.window.ThreadedSerialSource")
+        self.source_factory = factory_patch.start()
+        self.addCleanup(factory_patch.stop)
+        self.source = self.source_factory.return_value
+        self.source.is_closed = True
+        self.source.in_waiting = 0
+        self.source.read.return_value = b""
+
     def make_window(self):
         window = RadarWindow.__new__(RadarWindow)
         window.root = Mock()
@@ -107,7 +116,7 @@ class WindowControllerTests(unittest.TestCase):
         window.duration, window.output, window.actual = 10, "unused-output", Mock()
         stub = ModuleType("serial")
         stub.Serial = Mock()
-        stub.Serial.return_value.open.side_effect = OSError("port busy")
+        self.source.open.side_effect = OSError("port busy")
         with patch.dict(sys.modules, {"serial": stub}):
             window.start()
         self.assertEqual((window.bytes_received, window.frames_received), (0, 0))
