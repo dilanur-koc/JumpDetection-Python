@@ -44,7 +44,7 @@ takibi suruyorsa kisa durulmadan sonra yeni aday degerlendirilebilir.
 Hedef gercekten kaybolursa yine baslangic kalibrasyonu gerekir.
 6 Kasim'da kullanici istegiyle hiz 16'dan 12 cm/sn'ye, duzlemsel yer
 degistirme 60'tan 30 mm'ye indirildi. Sure ve taze ornek kontrolleri korundu.
-Yeni denemelerin ozetinde `counter_version=burst-quiet-v6-demo-confirmation` saklanir.
+Yeni denemelerin ozetinde `counter_version=burst-quiet-v7-state-guards` saklanir.
 Onceki v1/v2 kayitlari eski ayarlar ve sonuclariyla korunur. Daha dusuk esikler
 kucuk hareketleri denemek icindir; fiziksel ziplama dogrulugu saglamaz ve
 yurumede yanlis sayimi artirabilir. Acik radar penceresi yeni kodu almaz;
@@ -55,7 +55,84 @@ Ozet gercek sayiyi, radar aday sayisini, ayarlari ve tek hedef gorulen aktif
 olcum sayisini ayri tutar. Bu kayitlar disinda daha onceki etiketli ama
 kesin ziplama zamanlari bilinmeyen kayitlardan basarim orani cikarilmamalidir.
 
+### 8 Aralık 2026 — durum makinesi düzeltmeleri
+
+Seri hatta sıfır bayt sorunu TX/RX bağlantısı düzeltildikten sonra giderildi.
+Sonraki sayaç incelemesinde dört ayrı yazılım sorunu sentetik örneklerle yeniden
+üretildi: hazır beklerken bayat kalan hareket referansı, normal cooldown'a taşınan
+eski durulma örnekleri, aynı zaman damgalı ikinci pakette atlanan takip kontrolleri
+ve genel kalibrasyon mesajının örttüğü yeniden kalibrasyon nedenleri.
+
+v7'de yeni hareketin yer değiştirme referansı son taze sakin ölçümdür; hareket
+başlayınca durulma sonuna kadar sabit tutulur. Böylece eski referanstan biriken
+yavaş sürüklenme yeni harekete eklenmez. Bu yöntem tek bir sakin konum ölçümünü
+kullanır; her tür konum gürültüsünü veya insan hareketini sınıflandırdığı iddia edilmez.
+Normal sayımdan sonra durulma listesi temizlenir. Eşit bilgisayar zamanına sahip
+paketlerin her birinde hedef/alan/yuva/konum güvenliği denetlenir; ancak bu paketler
+süre veya ardışık örnek sayısını ilerletmez. Geçersizleşme nedeni ilk pakette
+görünür kalır; ilk geçerli sakin paket yine kalibrasyona katılır.
+
+Hız, yer değiştirme, kalibrasyon, durulma ve bekleme eşikleri değiştirilmedi;
+kamera, Unity ve UDP olay sözleşmesi korunur. `tests/test_radar_state_guards.py`
+dört hata sınıfını ve güvenli yeniden toparlanmayı sınar. Yeni sınır testleri eski
+kodda 13 alt vakada başarısız oldu; düzeltmeler sonrasında 121 test geçti.
+
+Çevrimdışı ana kayıt karşılaştırması:
+
+| Kayıt | Önceki v6 aday sayısı | Yeni v7 aday sayısı | Not |
+| --- | --- | --- | --- |
+| `20261208_141654_104216_trial` | 9 | 7 | Ham veri 1.453 paket; v6, özgün CSV/olaylarla birebir eşleşti. |
+| `20261106_120808_465267_trial` | 11 | 9 | Bir birleşik okuma içeriyor; bu sütunlar aynı kayıtlı eşiklerle v6/v7 tekrarlarıdır. |
+| `20261208_141044_371081_trial` | 0 | 0 | 224 geçerli, boş hedef raporu. |
+
+Ana kayıtta 54.360 ve 123.422 saniyedeki eski adaylar artık sayılmıyor. Buna
+karşılık 95.578 saniyedeki adayın son sakin konumdan farkı yaklaşık 35.8 mm olduğu
+için korunuyor; yalnız ilk hızlı örnekten sonraki 28.6 mm değişime bakarak bu adayı
+30 mm altında diye reddetmek doğru olmaz. Bunlar radar düzlemindeki hesaplamalardır,
+fiziksel zıplama ölçümü değildir. Gerçek zıplama sayısı ve kişi kimliği bilinmediği
+için 9 → 7 sonucu bir doğruluk veya hassasiyet artışı olarak sunulmaz.
+
+Geçmiş CSV/JSONL/özetler yeniden yazılmadı. Farklı eski algoritmayla kaydedilmiş veya
+seri veri gelmeyen GUI turları içeren geçmiş kayıtların CSV durumları v6 ile bile
+ayrışabilir; ham tekrar, veri gelmeyen tüm GUI zamanlayıcı çağrılarını yeniden kurmaz.
+
 ### Sadece veri izleme ve kayit
+
+#### Kablo ayırmadan bağlantı kontrolü
+
+PySerial kurulu Python ile şu komut yalnızca seri hattı dinler:
+
+```powershell
+python -m radar --port COM5 --diagnose
+```
+
+Desteklenen sekiz baud hızında ikişer saniye dinler; geçerli paket bulunca
+durur. Radara komut, reset veya baud değiştirme isteği göndermez. Denenen hız
+yalnız bilgisayardaki okuyucunun hızıdır. COM portunu kullanan diğer ölçümler
+durdurulmuş olmalıdır. Sonuç `recordings/radar/*_connection.json` içine yazılır:
+
+- `valid_frames`: geçerli LD2450 raporu var; rapordaki hedefler boş olabilir.
+- `no_serial_data`: hiç bayt alınmadı; hedef veya kalibrasyon değerlendirilemez.
+- `bytes_without_frames`: bayt var, geçerli rapor yok; baud/veri biçimi incelenir.
+- `port_error`: port açılamadı veya okuma hatası oldu; tarama durur.
+
+Bulunan hız radara yazılmaz; sonraki komutta `--baud` ile seçilir.
+Çıkış kodu geçerli raporda 0, port hatasında 1, veri/rapor yokluğunda 2'dir.
+Portun açılması, adaptörün elektriksel RX/TX hattının çalıştığını tek başına kanıtlamaz.
+
+Zıplama istemeden, pencere açılınca kendiliğinden sabit duruş kaydı başlatmak için:
+
+```powershell
+python -m radar --counter-window --standing-check --port COM5 --baud 256000 --seconds 10
+```
+
+Bu seçim oyun gönderimi veya demo ile birleştirilemez. Pencere RX bayt sayısı
+ile geçerli paket sayısını ayrı gösterir. Hazırlıkta hiç bayt gelmezse
+“Seri veri gelmedi”, bayt olup paket yoksa “Geçerli paket yok”, daha önce
+gelen akış durursa “Veri akışı kesildi” der. Bunlar hedef/kalibrasyon hatası
+olarak gösterilmez. `serial_link` özet alanı port, baud, bayt ve paket sayılarını saklar.
+Gerçek hedef görüldüğü hâlde kalibrasyon tamamlanmazsa “Sabit hedef bulunamadı”
+sonucu korunur. Bu kontrol fiziksel zıplama doğruluğunu ölçmez.
 
 ```powershell
 python -m pip install -r requirements-radar.txt
@@ -117,7 +194,19 @@ diğer oturumlarda ilk kalibrasyon 20 saniyede tamamlanamazsa oturum durur.
 Radarla oyun için Unity ve radar penceresi birlikte açık kalır. Başlatma sırası
 [Unity kurulumunda](../unity/README.md#python-girdileri) anlatılır.
 
-### Gösterim için radar demo modu
+### Anlık oyun gönderimi — 11 Aralık 2026
+
+`python -m radar --counter-window --game-events --instant-game --max-distance-mm 3000`
+normal 12 cm/sn / 30 mm eşikleriyle iki taze hareket ölçümünde olay gönderir;
+hareket sonunu beklemez. Sabit sayımlar arası süre 0 saniyedir. Aynı hareketin
+tekrar sayılmaması için iki taze, kısa durulma ölçümü (en az 0,1 sn) gerekir.
+Hedef kaybı, çoklu hedef ve yuva değişimi yeniden kalibrasyon gerektirir.
+Arayüz bunlarda hazır göstermez. Bu bir hareket başlangıcı girdisidir; gerçek
+zıplama sınıflandırması veya sıfır gecikme garantisi değildir. Eski normal
+deney ve `--demo-game` davranışı korunur; bu seçim demo ile birleştirilmez.
+Kamera, Unity fiziği ve oyun köprüsünün paket biçimi değiştirilmedi.
+
+### Kolay hareket demo seçimi
 
 `python -m radar --counter-window --game-events --demo-game`
 ile açıkça seçilir. Normal sayaç varsayılanı değişmez. Pencerede **DEMO** seçimi,

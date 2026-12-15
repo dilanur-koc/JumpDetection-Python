@@ -11,7 +11,7 @@ from statistics import median
 
 
 # Kayıtlar, eski ve yeni kurallarla alınan sonuçları ayırt edebilsin.
-COUNTER_VERSION = "burst-quiet-v6-demo-confirmation"
+COUNTER_VERSION = "burst-quiet-v8-game-onset"
 
 
 @dataclass(frozen=True)
@@ -47,6 +47,13 @@ class CounterSettings:
     # Yalnız açıkça seçilen sunum modu: doğrulanmış zıplama sınıflandırıcısı değildir.
     demo_mode: bool = False
     min_distance_mm: float = 0.0
+    # Açık oyun seçimi: normal eşiklerle hareket başlangıcında gönder; sabit bekleme yok.
+    trigger_onset: bool = False
+
+    @classmethod
+    def for_game(cls, max_distance_mm=None, *, min_distance_mm=0.0):
+        return cls(trigger_onset=True, cooldown_seconds=0.0,
+                   max_distance_mm=max_distance_mm, min_distance_mm=min_distance_mm)
 
     @classmethod
     def for_demo(cls, max_distance_mm=None, *, min_distance_mm=0.0):
@@ -57,6 +64,8 @@ class CounterSettings:
     def __post_init__(self):
         if not isinstance(self.demo_mode, bool):
             raise ValueError("demo_mode bool olmali")
+        if not isinstance(self.trigger_onset, bool):
+            raise ValueError("trigger_onset bool olmali")
         if self.max_distance_mm is not None and (
                 not isfinite(self.max_distance_mm) or self.max_distance_mm <= 0):
             raise ValueError("max_distance_mm pozitif ve sonlu olmali")
@@ -89,7 +98,8 @@ class CounterSettings:
 class ExperimentalCounter:
     """Tek hedefin hizli hareket + yer degistirme + durulma dongusunu sayar.
 
-    Olay ancak hareket bittikten sonra sayilir. Eslik eden hedef degisimi,
+    Normal deney hareket sonunda, açık anlık oyun seçimi başlangıçta sayar.
+    Eslik eden hedef degisimi,
     veri kaybi ve buyuk konum sicramasi bekleyen adayi iptal eder. Tek basina
     yuva numarasi kisi kimligi degildir; bu arac tek kisilik deney icindir.
     """
@@ -180,13 +190,15 @@ class ExperimentalCounter:
             self._invalidate("Gecersiz zaman; yeniden kalibrasyon")
             self._last_time = None
             return False
+        same_time = self._last_time is not None and now == self._last_time
+        invalidated_reason = None
         if self._last_time is not None:
-            if now == self._last_time:
-                return False
             if now < self._last_time:
-                self._invalidate("Zaman geri gitti; yeniden kalibrasyon")
+                invalidated_reason = "Zaman geri gitti; yeniden kalibrasyon"
+                self._invalidate(invalidated_reason)
             elif now - self._last_time > self.settings.max_gap_seconds:
-                self._invalidate("Veri araligi; yeniden kalibrasyon")
+                invalidated_reason = "Veri araligi; yeniden kalibrasyon"
+                self._invalidate(invalidated_reason)
         self._last_time = now
         active = [target for target in targets if target.present]
         minimum, maximum = self.settings.min_distance_mm, self.settings.max_distance_mm
@@ -215,18 +227,26 @@ class ExperimentalCounter:
             self._invalidate("Gecersiz hedef verisi")
             return False
         if self._slot is not None and self._slot != target.slot:
-            self._invalidate("Hedef yuvasi degisti; yeniden kalibrasyon")
+            invalidated_reason = "Hedef yuvasi degisti; yeniden kalibrasyon"
+            self._invalidate(invalidated_reason)
         if (self._last_point is not None and self._distance(
                 point, self._last_point) > self.settings.max_step_mm):
-            self._invalidate("Konum sicramasi; yeniden kalibrasyon")
+            invalidated_reason = "Konum sicramasi; yeniden kalibrasyon"
+            self._invalidate(invalidated_reason)
         self._slot = target.slot
         self._last_point = point
+        # Aynı okuma birden çok paket taşıyabilir. Her paketin takip güvenliğini
+        # denetle; ancak ortak bilgisayar zamanı süre/örnek sayısını ilerletmesin.
+        if same_time:
+            return False
 
         # Durum akışı: baseline (referans bul) -> ready (hazır) -> burst (hareket)
         # -> cooldown (sayım sonrası bekle) -> ready. Uzayan aday recover'a,
         # gerçek takip bozulması ise baseline'a döner.
         if self._mode == "baseline":
-            self.status = "Kalibrasyon: sabit durun"
+            # Hatanın görüldüğü ilk geçerli paketi kalibrasyona katarken nedeni
+            # CSV/arayüzde koru. Sonraki normal paket genel hazırlık durumuna döner.
+            self.status = invalidated_reason or "Kalibrasyon: sabit durun"
             if speed > self.settings.quiet_speed_cm_s:
                 self._baseline_points = []
                 return False
@@ -256,9 +276,16 @@ class ExperimentalCounter:
                 self.status = "Hazir"
             return False
 
-        if self.settings.demo_mode and self._mode == "ready":
+        if self._mode == "ready" and speed <= self.settings.quiet_speed_cm_s:
+            # Sayılacak yer değiştirme eski kalibrasyondan biriken sürüklenme
+            # değildir. Yeni hareketin referansı son taze, sakin ölçüm olsun;
+            # hareket başlayınca bu referans durulma sonuna kadar sabit kalır.
+            self._baseline = point
+
+        if (self.settings.demo_mode or self.settings.trigger_onset) and self._mode == "ready":
             displacement = self._distance(point, self._baseline)
-            self.status = "DEMO hazir: hareket bekleniyor"
+            self.status = ("DEMO hazir: hareket bekleniyor" if self.settings.demo_mode
+                           else "Oyun hazir: hareket baslangici bekleniyor")
             if speed < self.settings.motion_speed_cm_s:
                 self._motion_streak = 0
                 return False
@@ -271,12 +298,15 @@ class ExperimentalCounter:
             self._last_count_time = now
             self.last_event = {"started_at_s": now, "ended_at_s": now,
                                "peak_speed_cm_s": speed, "displacement_mm": displacement,
-                               "demo_mode": True, "trigger": "radar_motion_onset"}
+                               "demo_mode": self.settings.demo_mode,
+                               "trigger": "radar_motion_onset"}
             self.ready = False
             self._mode = "cooldown"
             self._motion_streak = 0
             self._quiet_points = []
-            self.status = "DEMO hareketi gonderildi; yeniden kurma icin kisa durulma"
+            self.status = ("DEMO hareketi gonderildi; yeniden kurma icin kisa durulma"
+                           if self.settings.demo_mode else
+                           "Oyun hareketi gonderildi; yeni hareket icin kisa durulma")
             return True
 
         if self._mode == "ready":
@@ -332,6 +362,9 @@ class ExperimentalCounter:
                 "displacement_mm": self._peak_displacement,
             }
             self._mode = "cooldown"
+            # Yeni hazır oluş, bu hareketi bitiren eski durulma örneklerini
+            # kullanamaz; sayımdan sonra yeniden taze ve kararlı örnekler gerekir.
+            self._quiet_points = []
             self.status = "Aday sayildi; bekleme"
             return True
         # Durulan hareket koşulları sağlamadıysa sayma; yeni konumdan devam et.

@@ -17,11 +17,24 @@ from radar.trial import TrialClock
 
 @unittest.skipIf(RadarWindow is None, "Tk kurulu degil")
 class WindowControllerTests(unittest.TestCase):
+    def setUp(self):
+        factory_patch = patch("radar.window.ThreadedSerialSource")
+        self.source_factory = factory_patch.start()
+        self.addCleanup(factory_patch.stop)
+        self.source = self.source_factory.return_value
+        self.source.is_closed = True
+        self.source.in_waiting = 0
+        self.source.read.return_value = b""
+
     def make_window(self):
         window = RadarWindow.__new__(RadarWindow)
         window.root = Mock()
         window.after_id = None
         window.connection = Mock(in_waiting=0)
+        window.connection.read.return_value = b""
+        window.port, window.baud = "COM5", 256000
+        window.bytes_received = 0
+        window.frames_received = 0
         window.counter = ExperimentalCounter()
         window.parser = FrameParser()
         window.clock = TrialClock(duration=20)
@@ -30,6 +43,7 @@ class WindowControllerTests(unittest.TestCase):
         window.last_frame = None
         window.reported_error = None
         window.game_port = None
+        window.instant_game = False
         window.game_publisher = None
         window.game_status = Mock()
         window.recorder = Mock()
@@ -37,7 +51,7 @@ class WindowControllerTests(unittest.TestCase):
                                    "single_target_active_frames": 0}
         window.mode = Mock()
         window.mode.get.return_value = "Normal zıplama"
-        for name in ("banner", "timer", "count_label", "instruction", "status", "telemetry",
+        for name in ("banner", "timer", "count_label", "instruction", "status", "telemetry", "link_status",
                      "saved", "start_button", "stop_button", "save_button", "mode_box", "range_box", "continuous_box", "demo_box"):
             setattr(window, name, Mock())
         return window
@@ -68,6 +82,23 @@ class WindowControllerTests(unittest.TestCase):
                 self.assertEqual(recorder.call_args.args[2], window.counter.settings)
                 window.poll.assert_called_once()
 
+    def test_game_onset_start_uses_normal_thresholds_without_fixed_cooldown(self):
+        window = self.make_window()
+        window.instant_game = True
+        window.range_mm, window.demo_game, window.continuous = Mock(), Mock(), Mock()
+        window.range_mm.get.return_value = "2500"
+        window.demo_game.get.return_value = False
+        window.continuous.get.return_value = True
+        window.duration, window.output, window.actual, window.poll = 30, "unused-output", Mock(), Mock()
+        serial_stub = ModuleType("serial")
+        serial_stub.Serial = Mock()
+        with patch.dict(sys.modules, {"serial": serial_stub}), patch("radar.window.TrialRecorder"):
+            window.start()
+        self.assertIsNone(window.reported_error)
+        self.assertTrue(window.counter.settings.trigger_onset)
+        self.assertEqual(window.counter.settings.cooldown_seconds, 0)
+        self.assertEqual(window.counter.settings.displacement_mm, 30)
+
     def test_poll_uses_first_valid_frame_at_start_and_after_gap(self):
         # A quiet target at about 1.7 m. The frame must be used for calibration.
         frame = bytes.fromhex("AA FF 03 00 0E 03 B1 86 00 00 40 01" + " 00" * 16 + " 55 CC")
@@ -87,7 +118,30 @@ class WindowControllerTests(unittest.TestCase):
                 self.assertEqual(window.clock.phase, "prepare")
                 self.assertFalse(window.counter.ready)
                 self.assertEqual(len(window.counter._baseline_points), 1)
-                self.assertEqual(window.recorder.frame.call_args.args[3], "Kalibrasyon: sabit durun")
+                expected_status = ("Kalibrasyon: sabit durun" if previous_frame is None
+                                   else "Veri araligi; yeniden kalibrasyon")
+                self.assertEqual(window.recorder.frame.call_args.args[3], expected_status)
+
+    def test_failed_restart_does_not_show_previous_session_measurements(self):
+        window = self.make_window()
+        window.bytes_received, window.frames_received, window.last_frame = 9000, 300, 99.9
+        window.range_mm = Mock()
+        window.range_mm.get.return_value = "Tümü"
+        window.demo_game = Mock()
+        window.demo_game.get.return_value = False
+        window.continuous = Mock()
+        window.continuous.get.return_value = False
+        window.duration, window.output, window.actual = 10, "unused-output", Mock()
+        stub = ModuleType("serial")
+        stub.Serial = Mock()
+        self.source.open.side_effect = OSError("port busy")
+        with patch.dict(sys.modules, {"serial": stub}):
+            window.start()
+        self.assertEqual((window.bytes_received, window.frames_received), (0, 0))
+        self.assertIsNone(window.last_frame)
+        self.assertIn("RX 0 bayt", window.link_status.config.call_args.kwargs["text"])
+        self.assertIn("port busy", window.status.config.call_args.kwargs["text"])
+        self.assertIsNone(window.connection)
 
     def test_deadline_closes_port_and_stops_polling_without_new_bytes(self):
         window = self.make_window()
@@ -127,7 +181,62 @@ class WindowControllerTests(unittest.TestCase):
             window.poll()
         connection.close.assert_called_once()
         self.assertEqual(window.counter.count, 0)
-        self.assertEqual(window.clock.phase, "no_baseline")
+        self.assertEqual(window.clock.phase, "no_serial_data")
+        self.assertEqual(window.recorder.summary["serial_link"]["rx_bytes"], 0)
+        self.assertIn("Seri veri gelmedi", window.banner.config.call_args.kwargs["text"])
+        self.assertIn("Zıplama gerekmiyor", window.instruction.config.call_args.kwargs["text"])
+
+    def test_nonblocking_reader_does_not_skip_read_when_queue_reports_zero(self):
+        window = self.make_window()
+        # Boş hedef raporu da geçerli bir pakettir; sıfır bayt ile karışmamalıdır.
+        frame = bytes.fromhex("AA FF 03 00" + " 00" * 24 + " 55 CC")
+        window.connection.read.return_value = frame[:1]
+        with patch("radar.window.time.monotonic", return_value=105.1):
+            window.poll()
+        window.connection.read.assert_called_once_with(1)
+        self.assertEqual((window.bytes_received, window.frames_received), (1, 0))
+        window.connection.in_waiting = 29
+        window.connection.read.return_value = frame[1:]
+        with patch("radar.window.time.monotonic", return_value=105.2):
+            window.poll()
+        self.assertEqual(window.bytes_received, 30)
+        self.assertEqual(window.frames_received, 1)
+        self.assertEqual(window.counter.status, "Hedef yok")
+        self.assertEqual(window.clock.phase, "prepare")
+        self.assertEqual(window.telemetry.config.call_args.kwargs["text"], "Hedef yok")
+
+    def test_noise_is_distinguished_from_missing_serial_bytes(self):
+        window = self.make_window()
+        window.connection.in_waiting = 5
+        window.connection.read.return_value = b"noise"
+        with patch("radar.window.time.monotonic", return_value=105.1):
+            window.poll()
+        self.assertEqual((window.bytes_received, window.frames_received), (5, 0))
+        self.assertIn("geçerli LD2450 paketi yok", window.telemetry.config.call_args.kwargs["text"])
+        with patch("radar.window.time.monotonic", return_value=120):
+            window.poll()
+        self.assertEqual(window.clock.phase, "no_valid_frames")
+        self.assertEqual(window.recorder.summary["serial_link"]["rx_bytes"], 5)
+
+    def test_real_target_problem_is_not_relabelled_as_serial_failure(self):
+        for status in ("Hedef yok", "Birden fazla hedef", "Kalibrasyon: sabit durun"):
+            with self.subTest(status=status):
+                window = self.make_window()
+                window.bytes_received, window.frames_received = 30, 1
+                window.last_frame = 119.9
+                window.counter.status = status
+                with patch("radar.window.time.monotonic", return_value=120):
+                    window.poll()
+                self.assertEqual(window.clock.phase, "no_baseline")
+                self.assertIn(status, window.status.config.call_args.kwargs["text"])
+
+    def test_lost_stream_after_valid_reports_is_not_missing_baseline(self):
+        window = self.make_window()
+        window.bytes_received, window.frames_received = 30, 1
+        window.last_frame = 101
+        with patch("radar.window.time.monotonic", return_value=120):
+            window.poll()
+        self.assertEqual(window.clock.phase, "serial_stalled")
 
     def test_cleanup_errors_do_not_leave_controls_running(self):
         window = self.make_window()
