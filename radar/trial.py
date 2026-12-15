@@ -63,7 +63,8 @@ class TrialRecorder:
             "test_duration_s": duration, "session_mode": "continuous" if duration is None else "timed",
             "settings": asdict(settings),
             "counter_version": COUNTER_VERSION,
-            "count_semantics": ("DEMO radar motion triggers; not verified jumps" if settings.demo_mode
+            "count_semantics": ("Radar motion onset requests; not verified jumps" if settings.trigger_onset else
+                                "DEMO radar motion triggers; not verified jumps" if settings.demo_mode
                                 else "Experimental movement candidates; not verified jumps"),
             "timestamp_semantics": "Host receive time; frame uses its final chunk time",
             "reported_jump_count": None, "frames": 0, "candidate_events": 0,

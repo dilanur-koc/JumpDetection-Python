@@ -27,7 +27,7 @@ DEFAULT_DEMO_RANGE_MM = 1800
 
 
 class RadarWindow:
-    def __init__(self, root, port="COM5", baud=256000, duration=20, output=Path("recordings/radar"), game_port=None, max_distance_mm=None, demo_game=False):
+    def __init__(self, root, port="COM5", baud=256000, duration=20, output=Path("recordings/radar"), game_port=None, max_distance_mm=None, demo_game=False, instant_game=False):
         self.root, self.port, self.baud = root, port, baud
         self.duration, self.output = duration, output
         self.connection = None
@@ -36,6 +36,7 @@ class RadarWindow:
         self.recorder = None
         # Varsayılan deney yalnızca kaydeder. Oyun gönderimi komutla ayrıca açılır.
         self.game_port = game_port
+        self.instant_game = instant_game
         self.game_publisher = None
         # İşleri ayır: clock süreyi, counter aday sayımını, parser paketleri yönetir.
         self.clock = TrialClock(duration=duration)
@@ -47,13 +48,15 @@ class RadarWindow:
         self.frames_received = 0
         self.reported_error = None
         # Burada pencereyi oluşturuyoruz. Seri port Başlat'a basılana kadar açılmaz.
-        root.title("Radar — DEMO hareket kontrolü" if demo_game else "Radar — Sürekli oyun" if game_port is not None else "Radar denemesi — deneysel sayaç")
+        root.title("Radar — Anlık oyun" if instant_game else "Radar — DEMO hareket kontrolü" if demo_game else "Radar — Sürekli oyun" if game_port is not None else "Radar denemesi — deneysel sayaç")
         root.geometry("740x810")
         root.minsize(650, 800)
         root.protocol("WM_DELETE_WINDOW", self.close)
         body = ttk.Frame(root, padding=22)
         body.pack(fill="both", expand=True)
         ttk.Label(body, text="Yalnızca radar · Kamera kullanılmıyor", font=("Segoe UI", 15, "bold")).pack()
+        if instant_game:
+            ttk.Label(body, text="Anlık oyun · sabit bekleme yok · hareket başlangıcında gönderim").pack()
         self.banner = tk.Label(body, text="HAZIR — Başlat düğmesine bas", font=("Segoe UI", 20, "bold"), fg="#174566")
         self.banner.pack(pady=(18, 6))
         self.timer = ttk.Label(body, text="5 sn hazırlık + sürekli oyun" if game_port is not None else f"5 sn hazırlık + {duration:g} sn deneme", font=("Segoe UI", 15))
@@ -81,6 +84,8 @@ class RadarWindow:
         self.demo_box = ttk.Checkbutton(body, text="DEMO · Kolay hareket tetikleme (oturmak da tetikleyebilir)",
                                        variable=self.demo_game)
         self.demo_box.pack()
+        if instant_game:
+            self.demo_box.config(state="disabled")
         self.instruction = ttk.Label(body, text="Radarı sabitle. Anten yüzü sana baksın; karşısında tek kişi olsun.", wraplength=650, justify="center")
         self.instruction.pack(pady=10)
         self.telemetry = ttk.Label(body, text=f"{port} · Başlatılmadı", wraplength=650)
@@ -129,7 +134,8 @@ class RadarWindow:
                 lower, separator, upper = text.partition("-")
                 minimum = float(lower) if separator else 0.0
                 maximum = float(upper if separator else lower)
-            settings = (CounterSettings.for_demo(maximum, min_distance_mm=minimum) if self.demo_game.get()
+            settings = (CounterSettings.for_game(maximum, min_distance_mm=minimum) if self.instant_game else
+                        CounterSettings.for_demo(maximum, min_distance_mm=minimum) if self.demo_game.get()
                         else CounterSettings(max_distance_mm=maximum, min_distance_mm=minimum))
             self.counter = ExperimentalCounter(settings)
             self.session_continuous = self.continuous.get()
@@ -158,7 +164,7 @@ class RadarWindow:
                     "delivery": "UDP send only; no game acknowledgement",
                 }
                 self.game_status.config(text=f"Oyun: 127.0.0.1:{self.game_port} · deneysel radar girdisi")
-            if self.session_continuous and settings.demo_mode:
+            if self.session_continuous and (settings.demo_mode or settings.trigger_onset):
                 self.clock = TrialClock(duration=None, preparation_limit=None)
             else:
                 self.clock = TrialClock(duration=session_duration)
@@ -275,7 +281,12 @@ class RadarWindow:
                 if not getattr(self, "active_announced", False):
                     self.beep()
                     self.active_announced = True
-                if self.counter.settings.demo_mode:
+                if self.counter.settings.trigger_onset:
+                    ready = self.counter.ready
+                    # Aktif tur, hedef kaybolduğunda hâlâ zıplayabilirmiş gibi görünmesin.
+                    self.banner.config(text="OYUN HAZIR — Zıpla" if ready else "TAKİP BEKLİYOR — Sabit dur",
+                                       fg="#06703d" if ready else "#996000")
+                elif self.counter.settings.demo_mode:
                     ready = self.counter.ready
                     self.banner.config(text="DEMO HAZIR — Hareket bekleniyor" if ready else "DEMO BEKLİYOR — Sabit dur",
                                        fg="#06703d" if ready else "#996000")
@@ -412,7 +423,7 @@ class RadarWindow:
         self.mode_box.config(state="readonly")
         self.range_box.config(state="normal")
         self.continuous_box.config(state="normal")
-        self.demo_box.config(state="normal")
+        self.demo_box.config(state="disabled" if self.instant_game else "normal")
         self.stop_button.config(state="disabled")
         if getattr(self, "closing_connection", None) is not None:
             self.check_serial_close()
@@ -463,10 +474,10 @@ class RadarWindow:
             self.root.destroy()
 
 
-def main(port="COM5", baud=256000, duration=20, output=Path("recordings/radar"), game_port=None, max_distance_mm=None, demo_game=False, standing_check=False):
+def main(port="COM5", baud=256000, duration=20, output=Path("recordings/radar"), game_port=None, max_distance_mm=None, demo_game=False, standing_check=False, instant_game=False):
     # mainloop pencere olaylarını işler; RadarWindow yalnızca radar kullanır.
     root = tk.Tk()
-    window = RadarWindow(root, port, baud, duration, output, game_port=game_port, max_distance_mm=max_distance_mm, demo_game=demo_game)
+    window = RadarWindow(root, port, baud, duration, output, game_port=game_port, max_distance_mm=max_distance_mm, demo_game=demo_game, instant_game=instant_game)
     if standing_check:
         # Bu açık CLI seçimi, fare/klavye kullanmadan sabit duruş kaydı başlatır.
         window.mode.set("Sabit duruş")

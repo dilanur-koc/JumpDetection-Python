@@ -194,7 +194,19 @@ diğer oturumlarda ilk kalibrasyon 20 saniyede tamamlanamazsa oturum durur.
 Radarla oyun için Unity ve radar penceresi birlikte açık kalır. Başlatma sırası
 [Unity kurulumunda](../unity/README.md#python-girdileri) anlatılır.
 
-### Gösterim için radar demo modu
+### Anlık oyun gönderimi — 11 Aralık 2026
+
+`python -m radar --counter-window --game-events --instant-game --max-distance-mm 3000`
+normal 12 cm/sn / 30 mm eşikleriyle iki taze hareket ölçümünde olay gönderir;
+hareket sonunu beklemez. Sabit sayımlar arası süre 0 saniyedir. Aynı hareketin
+tekrar sayılmaması için iki taze, kısa durulma ölçümü (en az 0,1 sn) gerekir.
+Hedef kaybı, çoklu hedef ve yuva değişimi yeniden kalibrasyon gerektirir.
+Arayüz bunlarda hazır göstermez. Bu bir hareket başlangıcı girdisidir; gerçek
+zıplama sınıflandırması veya sıfır gecikme garantisi değildir. Eski normal
+deney ve `--demo-game` davranışı korunur; bu seçim demo ile birleştirilmez.
+Kamera, Unity fiziği ve oyun köprüsünün paket biçimi değiştirilmedi.
+
+### Kolay hareket demo seçimi
 
 `python -m radar --counter-window --game-events --demo-game`
 ile açıkça seçilir. Normal sayaç varsayılanı değişmez. Pencerede **DEMO** seçimi,

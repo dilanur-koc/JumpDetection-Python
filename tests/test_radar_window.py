@@ -43,6 +43,7 @@ class WindowControllerTests(unittest.TestCase):
         window.last_frame = None
         window.reported_error = None
         window.game_port = None
+        window.instant_game = False
         window.game_publisher = None
         window.game_status = Mock()
         window.recorder = Mock()
@@ -80,6 +81,23 @@ class WindowControllerTests(unittest.TestCase):
                 self.assertIsNone(window.clock.duration)
                 self.assertEqual(recorder.call_args.args[2], window.counter.settings)
                 window.poll.assert_called_once()
+
+    def test_game_onset_start_uses_normal_thresholds_without_fixed_cooldown(self):
+        window = self.make_window()
+        window.instant_game = True
+        window.range_mm, window.demo_game, window.continuous = Mock(), Mock(), Mock()
+        window.range_mm.get.return_value = "2500"
+        window.demo_game.get.return_value = False
+        window.continuous.get.return_value = True
+        window.duration, window.output, window.actual, window.poll = 30, "unused-output", Mock(), Mock()
+        serial_stub = ModuleType("serial")
+        serial_stub.Serial = Mock()
+        with patch.dict(sys.modules, {"serial": serial_stub}), patch("radar.window.TrialRecorder"):
+            window.start()
+        self.assertIsNone(window.reported_error)
+        self.assertTrue(window.counter.settings.trigger_onset)
+        self.assertEqual(window.counter.settings.cooldown_seconds, 0)
+        self.assertEqual(window.counter.settings.displacement_mm, 30)
 
     def test_poll_uses_first_valid_frame_at_start_and_after_gap(self):
         # A quiet target at about 1.7 m. The frame must be used for calibration.
