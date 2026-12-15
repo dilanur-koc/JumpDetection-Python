@@ -14,6 +14,30 @@ giderek zorlaşan beş bölüm, alçalan ve kesik platformlar, saydam zemin ve k
 [API / SQL kurulumu](backend/README.md) ·
 [Radar deney notları](docs/radar-experiments.md)
 
+## Tek tıklamayla açma (Windows)
+
+Depo kökündeki **`NEON_LINK_BASLAT.cmd`** dosyasına veya bu bilgisayarda oluşturulan
+**NEON LINK Başlat** masaüstü kısayoluna çift tıklayın. Başlatıcı Unity projesini,
+radar sayacını ve hesap API'sini açar; zaten çalışan uygulamaları tekrar açmaz.
+Durum penceresi SQL/API bağlantısını ve radar USB adaptörünün bulunup bulunmadığını gösterir.
+USB adaptörü takılıysa CH340'ın güncel COM numarası seçilir. Adaptör sonradan takılırsa
+ve COM numarası COM5 değilse radar penceresini kapatıp **CHECK / OPEN AGAIN** seçin.
+Birden fazla CH340 varsa
+radar penceresini otomatik açmak yerine bağlantıları ayırt etmeniz istenir.
+
+Unity yüklenince **Play → RADAR DEMO → START RUN** seçin. Radar penceresinde
+**Başlat** düğmesine basıp **OYUN HAZIR** yazısını bekleyin. Başlatıcı kamerayı açmaz,
+radar hassasiyetini değiştirmez ve kendiliğinden sayım başlatmaz. Pencereyi kapatmak
+oyunu/API'yi/radarı kapatmaz. **CHECK / OPEN AGAIN**, kapatılmış uygulamaları yeniden açar.
+
+Python 3.12 + PySerial/Tkinter, .NET 10 ve projenin `ProjectVersion.txt` dosyasındaki
+Unity Editor sürümü önceden kurulu olmalıdır. SQL Server başlatılamazsa durum penceresi
+uyarı verir; hesap gerektirmeyen Guest modu kullanılabilir. Başlatıcı SQL şeması oluşturmaz,
+kullanıcı veya sonuç verisi silmez. Yerel uygulama günlükleri `tmp/launcher/` altındadır.
+Kurulumu uygulamaları açmadan kontrol etmek için `python tools/project_launcher.py --check`
+çalıştırılabilir. Unity farklı konumdaysa `NEON_UNITY_EDITOR` ortam değişkenine
+`Unity.exe` dosyasının tam yolu verilebilir.
+
 ## Neler var?
 
 - Baş ve iki omuzun birlikte yükselişinden kamera hareket girdisi.
