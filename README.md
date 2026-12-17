@@ -57,7 +57,10 @@ başlatma hareketi ve otomatik pedler bu sayılara dahil değildir.
 Blok, diken, lazer, periyodik kapı, gerçek çukur, hareketli blok, drone, testere,
 zıplatma pedi ve çöken platform olmak üzere on tür bulunur.
 [Güncel parkurlar, önce/sonra tablosu ve doğrulama](docs/2026-12-02-dense-courses.md).
-Ses ve müzik henüz eklenmedi.
+Zıplama, iniş, ped, çarpışma, bölüm bitişi, menü ve geri sayım sesleri vardır.
+SETTINGS ekranından ana ses, müzik ve efekt seviyesi ayarlanır; ses kapatılabilir.
+115 BPM synthwave müzik ve engellere yaklaşırken yükselen gerilim eşliği bulunur.
+[Suno müziğini yerleştirme ve ses sistemi](docs/audio-setup.md).
 Oyun arayüzü İngilizce, açıklayıcı kaynak yorumları Türkçedir.
 
 ## Beş bölüm
