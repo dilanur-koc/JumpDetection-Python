@@ -6,12 +6,14 @@ ve Unity'ye zıplama isteği gönderir. LD2450 radar girdisi de deneysel demo ol
 
 ![Neon şehir, saydam zemin ve zıplama efekti](docs/screenshots/neon-jump.png)
 
-**Güncel gösterim — 2 Aralık 2026:** CAMERA girdisi, otomatik mesafe kalibrasyonu,
-giderek zorlaşan beş bölüm, alçalan ve kesik platformlar, saydam zemin ve kısa neon kıvılcımları.
+**Güncel sürüm — 17 Aralık 2026:** CAMERA ve deneysel RADAR DEMO girdisi,
+giderek zorlaşan beş bölüm, saydam zemin, neon kıvılcımları, oyun ses efektleri
+ve engellere yaklaşırken yoğunlaşan 115 BPM synthwave müzik.
 
 [Sunum rehberi ve hız/ivme açıklamaları](docs/2026-11-25-demo-guide.md) ·
 [Unity kurulumu](unity/README.md) ·
 [API / SQL kurulumu](backend/README.md) ·
+[Ses ve müzik kurulumu](docs/audio-setup.md) ·
 [Radar deney notları](docs/radar-experiments.md)
 
 ## Tek tıklamayla açma (Windows)
@@ -46,6 +48,8 @@ Kurulumu uygulamaları açmadan kontrol etmek için `python tools/project_launch
 - Her bölümde üç kısa engel kombinasyonu; çatı geçişleri, çöken köprüler ve ped zincirleri.
 - Mor piksel şehir, aynı temada giriş ekranı, saydam zemin ve neon engeller.
 - Zıplamada kıvılcım ve ışık halkası, inişte daha hafif bir efekt.
+- Gerçek oyun olaylarına bağlı sekiz ses efekti, döngüde synthwave müzik ve dinamik gerilim eşliği.
+- Ayrı ana ses, müzik ve efekt seviyeleri; kaydedilen ses ayarları ve sessize alma.
 - ASP.NET Core / SQL Server ile hesaplar ve desteklenen kaynaklar için kayıtlı sonuçlar.
 
 Beş bölüm oynanabilir: FIRST CONTACT, NEON STEPS, DOUBLE PULSE, SKYLINE HOP ve OVERDRIVE.
@@ -57,11 +61,31 @@ başlatma hareketi ve otomatik pedler bu sayılara dahil değildir.
 Blok, diken, lazer, periyodik kapı, gerçek çukur, hareketli blok, drone, testere,
 zıplatma pedi ve çöken platform olmak üzere on tür bulunur.
 [Güncel parkurlar, önce/sonra tablosu ve doğrulama](docs/2026-12-02-dense-courses.md).
-Zıplama, iniş, ped, çarpışma, bölüm bitişi, menü ve geri sayım sesleri vardır.
-SETTINGS ekranından ana ses, müzik ve efekt seviyesi ayarlanır; ses kapatılabilir.
-115 BPM synthwave müzik ve engellere yaklaşırken yükselen gerilim eşliği bulunur.
-[Suno müziğini yerleştirme ve ses sistemi](docs/audio-setup.md).
 Oyun arayüzü İngilizce, açıklayıcı kaynak yorumları Türkçedir.
+
+## Ses ve müzik
+
+Oyunda 115 BPM, yaklaşık 33 saniyelik özgün synthwave döngüsü bulunur.
+Davul, synth bas, akor ve stereo arpejler ana ritmi oluşturur. Engellere yaklaşık
+2,4 saniye kala ayrı bir gerilim katmanı yükselmeye başlar; hızlı arpej ve bas
+nabzı yaklaşma hissini güçlendirir. Ana müziğin temposu ve ses perdesi değişmez.
+Engel arkada kalınca katman yumuşakça azalır; RETRY ve tur bitişinde sıfırlanır.
+Otomatik pedler tek başına gerilim üretmez.
+
+Zıplama, iniş, otomatik ped, çarpışma/başarısız tur, bölüm bitişi, menü tıklaması,
+geri sayım ve başlangıç için ayrı efektler vardır. Zıplama sesi yalnız kareye
+gerçekten zıplama uygulandığında çalar; ham kamera/radar olayları tek başına ses çıkarmaz.
+
+**SETTINGS → MASTER / MUSIC / EFFECTS** ile seviyeleri ayarlayın.
+**MUTE AUDIO** tüm oyun seslerini kapatır; **TEST EFFECT** zıplama sesini dinletir.
+Ayarlar yerel olarak saklanır. Müzik ve gerilim katmanı aynı MUSIC kontrolüne bağlıdır.
+
+Müzikler `Assets/Resources/Audio/Music/`, efektler `Assets/Resources/Audio/Effects/`
+altındadır (Unity proje köküne göre). Sesler bu proje için sentezlenmiştir.
+Suno parçanızı Play kapalıyken **Jump Prototype → Background Music** alanına atayabilirsiniz;
+bu durumda mevcut parçaya özel gerilim eşliği kapanır.
+[Dosya adları, alternatif kurulum ve üretim araçları](docs/audio-setup.md).
+Bu ses güncellemesinde kamera/radar algılama kodları ve hareket fiziği değiştirilmedi.
 
 ## Beş bölüm
 
@@ -200,6 +224,9 @@ Unity dosyaları `unity/RadarPlatformGame/Assets/` altındadır.
 | Saydam zemin yüzeyi ve yerel ışık | `JumpPrototype.CreateStageSurface`, [ScreenSpotlight2D.shader](unity/RadarPlatformGame/Assets/Resources/ScreenSpotlight2D.shader) |
 | Karenin çizimi, dönüşü ve platform teması | [PrototypeCharacter.cs](unity/RadarPlatformGame/Assets/Scripts/PrototypeCharacter.cs) |
 | Giriş, hesap formu, bölüm seçimi ve HUD | [PrototypeInterface.cs](unity/RadarPlatformGame/Assets/Scripts/PrototypeInterface.cs) |
+| Ses çalma, müzik/gerilim karışımı ve ses seviyeleri | [NeonAudio.cs](unity/RadarPlatformGame/Assets/Scripts/NeonAudio.cs); engel yaklaşımı `JumpPrototype.MusicThreat`, ayarlar `PrototypeInterface.DrawSettings` |
+| Özgün müzik ve efekt dosyalarını üretme | [generate_neon_music.py](tools/generate_neon_music.py) (NumPy), [generate_neon_sfx.py](tools/generate_neon_sfx.py) (Python standart kütüphanesi) |
+| Unity ses kontrolleri | [NeonAudioChecks.cs](unity/RadarPlatformGame/Assets/Editor/NeonAudioChecks.cs), [PrototypeLevelChecks.cs](unity/RadarPlatformGame/Assets/Editor/PrototypeLevelChecks.cs) |
 | Kameradan görüntü ve vücut noktalarını alma | [jump_detection/app.py](jump_detection/app.py) |
 | Kalibrasyon ve hareket kararı | [jump_detection/game_detector.py](jump_detection/game_detector.py) |
 | UDP olay gönderimi | [game_bridge/__init__.py](game_bridge/__init__.py) |
@@ -220,6 +247,13 @@ dotnet build backend/RadarPlatformGame.Api/RadarPlatformGame.Api.csproj
 ```
 
 - 25 Kasım yerel kontrolde **106 Python testi** ve API derlemesi geçti.
+- 17 Aralık ses güncellemesinde **136 Python testi**, Unity'de **25 ses kontrolü**
+  ve gerçek engel konumlarıyla **5 yaklaşma/geçme kontrolü** geçti. Beş bölüm × dört
+  girdi yolu fizik kontrolleri, negatif turlar ve RETRY kontrolleri yeniden geçti.
+  Ana oyunda Play yeniden açılınca yeni derleme hatası veya çalışma zamanı istisnası
+  görülmedi; mevcut UAC0005 Editor uyarısı sürüyor. İzole testteki SearchDatabase
+  başlangıç hatası ve önceki Play yenileme hatası [ses notlarında](docs/audio-setup.md#doğrulama)
+  açıklanır. Bu çalışma için yeni fiziksel kamera/radar testi yapılmadı.
 - [GitHub Actions](https://github.com/dilanur-koc/JumpDetection-Python/actions/workflows/python-checks.yml) Python sözdizimini, donanımsız testleri ve .NET derlemesini çalıştırır.
 - 2 Aralık yerel Unity kontrolünde beş bölüm × dört giriş yolu tamamlandı (**20 tur**).
   Planlı zıplamaları tek tek çıkaran **66 negatif tur** tamamlanamadı; pedler ayrı sayıldı,
@@ -234,6 +268,7 @@ dotnet build backend/RadarPlatformGame.Api/RadarPlatformGame.Api.csproj
 
 ## Belgeler ve görsel kaynak
 
+- [Ses efektleri, dinamik gerilim ve Suno müziği kurulumu](docs/audio-setup.md)
 - [Beş bölüm — yoğunluk, önce/sonra ve fizik doğrulaması](docs/2026-12-02-dense-courses.md)
 - [Kombinasyon davranışlarının tarihli kaydı](docs/2026-12-02-combo-course.md)
 - [25 Kasım sunum rehberi](docs/2026-11-25-demo-guide.md)
