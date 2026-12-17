@@ -23,6 +23,11 @@ public class JumpPrototype : MonoBehaviour
     [Tooltip("PowerShell'de çalışan ASP.NET Core API adresi.")]
     [SerializeField] private string apiBaseUrl = "http://localhost:5269";
     [SerializeField, InspectorName("Otomatik ilerleme")] private bool autoRun = true;
+    [Header("Ses")]
+    [Tooltip("Suno müziğini buraya sürükle; boşsa Resources/Audio/Music/NeonMusic yüklenir.")]
+    [SerializeField] private AudioClip backgroundMusic;
+    private NeonAudio sound;
+    public NeonAudio Sound => sound;
     [Header("Hareket ayarları")]
     // Dünya birimi/saniye. Radar denemesinde tepki vermek için daha rahat ilerleme.
     [SerializeField, Min(0), InspectorName("İlerleme hızı")] private float moveSpeed = 3.25f;
@@ -151,6 +156,8 @@ public class JumpPrototype : MonoBehaviour
         }
         camera.orthographic = true; // 2D görünümde uzaktaki nesneler küçülmez.
         gameCamera = camera;
+        sound = gameObject.AddComponent<NeonAudio>();
+        sound.Initialize(camera, backgroundMusic);
         worldCullingMask = camera.cullingMask;
         // Dar Game penceresinde başlangıç konumunun görünmesi için görüş alanını genişlet.
         camera.orthographicSize = Mathf.Max(6, 10 / Mathf.Max(camera.aspect, 0.01f));
@@ -421,6 +428,7 @@ public class JumpPrototype : MonoBehaviour
         if(player.position.x>=FinishX && player.position.y>=-1.8f) { Finish("Finish reached!"); return; }
         Vector2 velocity = player.linearVelocity;
         bool onFloor = character.IsGrounded;
+        sound?.ObserveGround(onFloor);
         // Bu sayaç yalnız tanı içindir; iniş sonrasında zıplamayı geciktirmez.
         groundedSeconds=onFloor && velocity.y<=.05f ? groundedSeconds+Time.fixedDeltaTime : 0;
         if(onFloor) fallCause=null;
@@ -447,6 +455,7 @@ public class JumpPrototype : MonoBehaviour
             groundedSeconds=0;
             jumps++;
             stage.EmitJump(player.position);
+            sound?.PlayJump();
             // Efekt, gerçek zemin kontrolünden sonra başlar; bir paketin gelmesi tek başına yetmez.
             jumpStatus = "Jump applied";
             if (waitingForInput)
@@ -462,7 +471,7 @@ public class JumpPrototype : MonoBehaviour
         if(!waitingForInput && !jumpApplied)
             foreach(var hazard in hazards)
                 if(hazard.TryBounce(playerCollider,onFloor,velocity.y))
-                { velocity.y=jumpSpeed; jumpApplied=true; groundedSeconds=0; padBounces++; stage.EmitJump(player.position); break; }
+                { velocity.y=jumpSpeed; jumpApplied=true; groundedSeconds=0; padBounces++; stage.EmitJump(player.position); sound?.PlayBounce(); break; }
         jumpPending = false;
         if(!waitingForInput) roundElapsed+=Time.fixedDeltaTime;
         // Kamera zıplamasında kare engelin üstünden biraz daha uzağa ilerlesin.
@@ -477,6 +486,9 @@ public class JumpPrototype : MonoBehaviour
     private void LateUpdate()
     {
         if (player == null || gameCamera == null) return;
+        sound?.ObserveCountdown(Countdown, roundStarted && running);
+        bool musicActive = roundStarted && running && !waitingForInput && Countdown <= 0;
+        sound?.SetMusicContext(musicActive);
         Vector3 position = gameCamera.transform.position;
         // transform.position, Rigidbody2D'nin görüntü kareleri arasındaki yumuşatılmış konumudur.
         // Kamerayı doğrudan fizik adımlarına bağlamak görüntüde küçük sıçramalar oluşturabilir.
@@ -498,6 +510,7 @@ public class JumpPrototype : MonoBehaviour
     {
         running = false;
         result = message;
+        sound?.EndRun(message == "Finish reached!");
         player.linearVelocity = Vector2.zero;
         player.simulated = false;
         character.FinishPose(message=="Finish reached!");
@@ -512,6 +525,7 @@ public class JumpPrototype : MonoBehaviour
     private void RestartRound()
     {
         if (player == null) return;
+        sound?.ResetRun();
         if(account!=null && account.CanPlay && !account.IsLevelUnlocked(levelNumber)) { levelNumber=1; BuildCourse(); }
         player.simulated = account != null && account.CanPlay;
         player.position = new Vector2(-8, -1.6f);

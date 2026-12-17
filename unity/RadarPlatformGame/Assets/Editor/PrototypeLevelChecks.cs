@@ -89,6 +89,7 @@ public static class PrototypeLevelChecks
                 CheckComboData();
                 CheckPadStartGuards();
                 CheckImmediateRejump();
+                NeonAudioChecks.Verify(game.Sound);
             }
             if (scenario < 20)
             {
@@ -113,6 +114,9 @@ public static class PrototypeLevelChecks
                 Check(UnityEngine.Object.FindObjectsByType<TrailRenderer>().Length == 1,
                     "no trail component accumulates between levels");
                 CheckHazardRules();
+                Check(UnityEngine.Object.FindObjectsByType<NeonAudio>().Length == 1
+                    && game.GetComponents<AudioSource>().Length == 2,
+                    "level changes keep one audio controller and two sources");
                 CheckCollisionAndRetry();
                 // Yalnız bellekte yanıt veren sahte uç: gerçek API/SQL hesabına yazılmaz.
                 fakeApi = new HttpListener();

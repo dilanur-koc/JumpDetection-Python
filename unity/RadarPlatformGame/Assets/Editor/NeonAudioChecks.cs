@@ -1,0 +1,52 @@
+using System;
+using System.Reflection;
+using UnityEngine;
+
+// PrototypeLevelChecks'in ayrı test projesinde çalışır; donanım veya gerçek SQL kullanmaz.
+public static class NeonAudioChecks
+{
+    private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new Exception("AUDIO CHECK FAILED: " + message);
+        Debug.Log("AUDIO PASS: " + message);
+    }
+
+    public static void Verify(NeonAudio sound)
+    {
+        Check(sound != null, "audio controller exists");
+        foreach (string name in new[] { "Jump", "Land", "Bounce", "Hit", "Finish", "Click", "Tick", "Go" })
+        {
+            var clip = Resources.Load<AudioClip>("Audio/Effects/" + name);
+            Check(clip != null && clip.samples > 0 && clip.channels == 1 && clip.length < 1.2f,
+                  name + " imports as a short mono audio clip");
+        }
+        var effects = (AudioSource)typeof(NeonAudio).GetField("effects", Flags).GetValue(sound);
+        var music = (AudioSource)typeof(NeonAudio).GetField("music", Flags).GetValue(sound);
+        float master = sound.MasterVolume, track = sound.MusicVolume, sfx = sound.EffectsVolume;
+        bool muted = sound.Muted;
+        try
+        {
+            sound.SetMuted(false);
+            sound.SetVolumes(.5f, .4f, .6f);
+            Check(Mathf.Abs(effects.volume - .3f) < .001f, "master and effects gain combine");
+            Check(Mathf.Abs(music.volume - .14f) < .001f, "music uses its independent level and menu gain");
+            sound.SetMuted(true);
+            Check(effects.volume == 0 && music.volume == 0, "mute silences all sources");
+            sound.SetMuted(false);
+            Check(Mathf.Abs(effects.volume - .3f) < .001f, "unmute restores the previous gain");
+            sound.SetVolumes(-1, 2, 2);
+            Check(sound.MasterVolume == 0 && sound.MusicVolume == 1 && sound.EffectsVolume == 1,
+                  "volume range is clamped");
+            Check(music.loop && music.spatialBlend == 0 && effects.spatialBlend == 0,
+                  "music loops and both sources are 2D");
+            var trackAsset = Resources.Load<AudioClip>("Audio/Music/NeonMusic");
+            Check(sound.HasMusic == (trackAsset != null) && music.clip == trackAsset,
+                  "optional soundtrack is loaded when present");
+            if (trackAsset != null)
+                Check(trackAsset.channels == 2 && trackAsset.length > 10 && music.loop,
+                      "background soundtrack imports as a looping stereo clip");
+        }
+        finally { sound.ResetRun(); sound.SetVolumes(master, track, sfx); sound.SetMuted(muted); }
+    }
+}

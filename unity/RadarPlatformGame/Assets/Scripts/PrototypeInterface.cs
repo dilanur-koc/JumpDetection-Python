@@ -236,7 +236,7 @@ public sealed class PrototypeInterface : MonoBehaviour
             GUI.Label(new Rect(left+650,top+306,320,22),"LEGACY BEST / "+(legacy>0 ? legacy.ToString() : "—"),caption);
             GUI.Label(new Rect(left,top+341,940,24),level.Hint,caption);
             int source=GUI.Toolbar(new Rect(left,top+370,620,38),game.SourceSelection,inputNames,button);
-            if(source!=game.SourceSelection) game.SelectSource(source);
+            if(source!=game.SourceSelection) { game.Sound?.PlayClick(); game.SelectSource(source); }
             GUI.Label(new Rect(left,top+414,930,34),SourceHint(),caption);
             GUI.enabled=!account.IsBusy && account.IsLevelUnlocked(mapFocus);
             if(ActionButton(new Rect(left,top+455,250,44),account.IsLevelUnlocked(mapFocus) ? "START RUN / "+mapFocus.ToString("00") : "COMPLETE PREVIOUS RUN")) StartSelectedLevel();
@@ -399,7 +399,28 @@ public sealed class PrototypeInterface : MonoBehaviour
             PlayerPrefs.SetInt("NeonLink.ShowFPS", showFps ? 1 : 0);
             PlayerPrefs.Save();
         }
-        GUI.Label(new Rect(left, top + 165, 420, 85), "Audio is not available in this prototype.\nMusic and volume controls will arrive with the soundtrack.", small);
+        var sound = game.Sound;
+        if (sound != null)
+        {
+            float master = AudioSlider(left, top + 146, "MASTER", sound.MasterVolume);
+            float music = AudioSlider(left, top + 194, "MUSIC", sound.MusicVolume);
+            float effects = AudioSlider(left, top + 242, "EFFECTS", sound.EffectsVolume);
+            if (master != sound.MasterVolume || music != sound.MusicVolume || effects != sound.EffectsVolume)
+                sound.SetVolumes(master, music, effects);
+            if (TextButton(new Rect(left, top + 296, 180, 36), sound.Muted ? "UNMUTE AUDIO" : "MUTE AUDIO")) sound.SetMuted(!sound.Muted);
+            if (TextButton(new Rect(left + 200, top + 296, 180, 36), "TEST EFFECT")) sound.PreviewEffect();
+            GUI.Label(new Rect(left, top + 347, 600, 38), sound.HasMusic ? "MUSIC TRACK / READY" : "Music track not added yet. Sound effects are ready.", small);
+            // Disk yazımı sürükleme boyunca değil, ses ayarı bırakılınca yapılır.
+            if (Event.current.type == EventType.MouseUp) PlayerPrefs.Save();
+        }
+    }
+
+    private float AudioSlider(float left, float y, string title, float value)
+    {
+        GUI.Label(new Rect(left, y, 150, 28), title, small);
+        float next = GUI.HorizontalSlider(new Rect(left + 180, y + 8, 240, 20), value, 0, 1);
+        GUI.Label(new Rect(left + 442, y, 90, 28), Mathf.RoundToInt(next * 100) + "%", small);
+        return next;
     }
 
     private void DrawControls(float left, float height)
@@ -421,13 +442,17 @@ public sealed class PrototypeInterface : MonoBehaviour
     {
         bool hover = GUI.enabled && rect.Contains(Event.current.mousePosition);
         if (hover) Fill(new Rect(rect.x - 18, rect.y + 14, 3, 22), accent);
-        return GUI.Button(rect, text, menu);
+        bool pressed = GUI.Button(rect, text, menu);
+        if (pressed) game.Sound?.PlayClick();
+        return pressed;
     }
 
     private bool TextButton(Rect rect, string text)
     {
         if (GUI.enabled && rect.Contains(Event.current.mousePosition)) Fill(rect, new Color(0.65f, 0.88f, 1, 0.045f));
-        return GUI.Button(rect, text, button);
+        bool pressed = GUI.Button(rect, text, button);
+        if (pressed) game.Sound?.PlayClick();
+        return pressed;
     }
 
     private bool ActionButton(Rect rect, string text)
@@ -435,7 +460,9 @@ public sealed class PrototypeInterface : MonoBehaviour
         bool hover = GUI.enabled && rect.Contains(Event.current.mousePosition);
         Fill(rect, new Color(accent.r, accent.g, accent.b, GUI.enabled ? (hover ? 0.26f : 0.16f) : 0.06f));
         Fill(new Rect(rect.x, rect.yMax - 1, rect.width, 1), new Color(accent.r, accent.g, accent.b, GUI.enabled ? 0.8f : 0.2f));
-        return GUI.Button(rect, text, button);
+        bool pressed = GUI.Button(rect, text, button);
+        if (pressed) game.Sound?.PlayClick();
+        return pressed;
     }
 
     // Stiller varsayılan Unity düğme/alan görünümünü miras almaz.
