@@ -23,6 +23,7 @@ public static class NeonAudioChecks
         }
         var effects = (AudioSource)typeof(NeonAudio).GetField("effects", Flags).GetValue(sound);
         var music = (AudioSource)typeof(NeonAudio).GetField("music", Flags).GetValue(sound);
+        var tension = (AudioSource)typeof(NeonAudio).GetField("tension", Flags).GetValue(sound);
         float master = sound.MasterVolume, track = sound.MusicVolume, sfx = sound.EffectsVolume;
         bool muted = sound.Muted;
         try
@@ -32,7 +33,7 @@ public static class NeonAudioChecks
             Check(Mathf.Abs(effects.volume - .3f) < .001f, "master and effects gain combine");
             Check(Mathf.Abs(music.volume - .14f) < .001f, "music uses its independent level and menu gain");
             sound.SetMuted(true);
-            Check(effects.volume == 0 && music.volume == 0, "mute silences all sources");
+            Check(effects.volume == 0 && music.volume == 0 && tension.volume == 0, "mute silences all sources");
             sound.SetMuted(false);
             Check(Mathf.Abs(effects.volume - .3f) < .001f, "unmute restores the previous gain");
             sound.SetVolumes(-1, 2, 2);
@@ -46,6 +47,24 @@ public static class NeonAudioChecks
             if (trackAsset != null)
                 Check(trackAsset.channels == 2 && trackAsset.length > 10 && music.loop,
                       "background soundtrack imports as a looping stereo clip");
+            Check(NeonAudio.ThreatAt(float.PositiveInfinity) == 0 && NeonAudio.ThreatAt(3) == 0,
+                  "safe distance keeps tension quiet");
+            Check(NeonAudio.ThreatAt(.1f) == 1 && NeonAudio.ThreatAt(1) > NeonAudio.ThreatAt(2),
+                  "tension grows as time to the obstacle decreases");
+            Check(sound.HasTensionLayer && tension.clip.samples == music.clip.samples
+                && tension.clip.frequency == music.clip.frequency && tension.loop,
+                "companion layer has the same loop clock");
+            sound.SetVolumes(.5f, .4f, .6f);
+            for (int i=0;i<80;i++) sound.SetMusicContext(true, 1);
+            Check(sound.TensionLevel > .5f && tension.volume > 0, "active danger fades the tension layer in");
+            Check(music.pitch == 1 && tension.pitch == 1, "danger preserves the original tempo and pitch");
+            sound.SetMuted(true);
+            Check(tension.volume == 0, "mute also silences active danger");
+            sound.SetMuted(false);
+            for (int i=0;i<400;i++) sound.SetMusicContext(false, 1);
+            Check(sound.TensionLevel < .001f, "lobby and first-event wait fade tension out");
+            sound.ResetRun();
+            Check(sound.TensionLevel == 0 && tension.volume == 0, "retry clears tension immediately");
         }
         finally { sound.ResetRun(); sound.SetVolumes(master, track, sfx); sound.SetMuted(muted); }
     }

@@ -5,7 +5,7 @@ using UnityEngine;
 public sealed class NeonAudio : MonoBehaviour
 {
     private const string Key = "NeonLink.Audio.";
-    private AudioSource effects, music;
+    private AudioSource effects, music, tension;
     private AudioClip jump, land, bounce, hit, finish, click, tick, go;
     private bool wasGrounded = true, countdownActive;
     private int previousTick;
@@ -15,6 +15,8 @@ public sealed class NeonAudio : MonoBehaviour
     public float EffectsVolume { get; private set; }
     public bool Muted { get; private set; }
     public bool HasMusic => music != null && music.clip != null;
+    public bool HasTensionLayer => tension != null && tension.clip != null;
+    public float TensionLevel { get; private set; }
 
     public void Initialize(Camera camera, AudioClip soundtrack)
     {
@@ -22,13 +24,15 @@ public sealed class NeonAudio : MonoBehaviour
         if (FindAnyObjectByType<AudioListener>() == null) camera.gameObject.AddComponent<AudioListener>();
         effects = gameObject.AddComponent<AudioSource>();
         music = gameObject.AddComponent<AudioSource>();
-        foreach (var source in new[] { effects, music })
+        tension = gameObject.AddComponent<AudioSource>();
+        foreach (var source in new[] { effects, music, tension })
         {
             source.playOnAwake = false;
             source.spatialBlend = 0; // Kare ilerledikçe ses uzaklaşmaz.
             source.dopplerLevel = 0;
         }
         effects.priority = 64; music.priority = 128; music.loop = true;
+        tension.priority = 100; tension.loop = true;
         jump = Load("Jump"); land = Load("Land"); bounce = Load("Bounce"); hit = Load("Hit");
         finish = Load("Finish"); click = Load("Click"); tick = Load("Tick"); go = Load("Go");
         MasterVolume = ReadVolume("Master", .75f);
@@ -37,8 +41,20 @@ public sealed class NeonAudio : MonoBehaviour
         Muted = PlayerPrefs.GetInt(Key + "Muted", 0) == 1;
         // Suno dosyası Inspector'dan atanabilir veya bu Resources yoluna konabilir.
         music.clip = soundtrack != null ? soundtrack : Resources.Load<AudioClip>("Audio/Music/NeonMusic");
+        var companion = Resources.Load<AudioClip>("Audio/Music/NeonTension");
+        // Gerilim katmanı yalnız aynı uzunluk/saatteki özgün döngüyle eşleşir.
+        // Farklı tempolu Suno parçasına uyumsuz bir ritim zorla bindirilmez.
+        if (soundtrack == null && HasMusic && companion != null
+            && companion.samples == music.clip.samples && companion.frequency == music.clip.frequency)
+            tension.clip = companion;
         ApplyVolumes();
-        if (HasMusic) music.Play();
+        if (HasMusic)
+        {
+            // Aynı DSP anında başlayıp sessizken de ilerlerler; ritim hızlanmaz.
+            double start = AudioSettings.dspTime + .1;
+            music.PlayScheduled(start);
+            if (HasTensionLayer) tension.PlayScheduled(start);
+        }
     }
 
     private static float ReadVolume(string name, float fallback)
@@ -62,8 +78,8 @@ public sealed class NeonAudio : MonoBehaviour
         if (grounded && !wasGrounded) Play(land, .7f);
         wasGrounded = grounded;
     }
-    public void ResetRun() { wasGrounded = true; countdownActive = false; previousTick = 0; }
-    public void EndRun(bool completed) { countdownActive = false; Play(completed ? finish : hit); }
+    public void ResetRun() { wasGrounded = true; countdownActive = false; previousTick = 0; TensionLevel = 0; ApplyVolumes(); }
+    public void EndRun(bool completed) { countdownActive = false; TensionLevel = 0; ApplyVolumes(); Play(completed ? finish : hit); }
     public void ObserveCountdown(float remaining, bool active)
     {
         if (!active) { countdownActive = false; previousTick = 0; return; }
@@ -94,11 +110,21 @@ public sealed class NeonAudio : MonoBehaviour
     {
         if (effects != null) effects.volume = Muted ? 0 : MasterVolume * EffectsVolume;
         float level = MasterVolume * MusicVolume * musicIntensity;
-        if (music != null) music.volume = Muted ? 0 : level;
+        if (music != null) music.volume = Muted ? 0 : level * (1 - (HasTensionLayer ? .14f * TensionLevel : 0));
+        if (tension != null) tension.volume = Muted ? 0 : level * .85f * TensionLevel;
     }
-    public void SetMusicContext(bool playing)
+    // Engelin yatay uzaklığı hızla zamana çevrilir: tüm bölümlerde aynı uyarı süresi.
+    public static float ThreatAt(float secondsToHazard)
+    {
+        if (float.IsNaN(secondsToHazard)) return 0;
+        return Mathf.SmoothStep(0, 1, Mathf.InverseLerp(2.4f, .25f, secondsToHazard));
+    }
+    public void SetMusicContext(bool playing, float threat = 0)
     {
         musicIntensity = Mathf.MoveTowards(musicIntensity, playing ? 1 : .7f, Time.unscaledDeltaTime * .6f);
+        float target = playing ? Mathf.Clamp01(threat) : 0;
+        float rate = target > TensionLevel ? 7 : 2.5f;
+        TensionLevel = Mathf.Lerp(TensionLevel, target, 1 - Mathf.Exp(-rate * Time.unscaledDeltaTime));
         ApplyVolumes();
     }
     private void OnApplicationPause(bool paused) { if (paused) PlayerPrefs.Save(); }

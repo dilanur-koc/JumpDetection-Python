@@ -90,6 +90,7 @@ public static class PrototypeLevelChecks
                 CheckPadStartGuards();
                 CheckImmediateRejump();
                 NeonAudioChecks.Verify(game.Sound);
+                CheckAudioApproach();
             }
             if (scenario < 20)
             {
@@ -115,8 +116,8 @@ public static class PrototypeLevelChecks
                     "no trail component accumulates between levels");
                 CheckHazardRules();
                 Check(UnityEngine.Object.FindObjectsByType<NeonAudio>().Length == 1
-                    && game.GetComponents<AudioSource>().Length == 2,
-                    "level changes keep one audio controller and two sources");
+                    && game.GetComponents<AudioSource>().Length == 3,
+                    "level changes keep one audio controller and three sources");
                 CheckCollisionAndRetry();
                 // Yalnız bellekte yanıt veren sahte uç: gerçek API/SQL hesabına yazılmaz.
                 fakeApi = new HttpListener();
@@ -364,6 +365,29 @@ public static class PrototypeLevelChecks
             Set(game,"autoRun",true); game.ReturnToLobby();
         }
     }
+    private static void CheckAudioApproach()
+    {
+        game.ReturnToLobby(); game.SelectLevel(1);
+        var body=(Rigidbody2D)Get(game,"player");
+        Vector2 position=body.position, velocity=body.linearVelocity;
+        float At(float x)
+        {
+            body.position=new Vector2(x,position.y); body.linearVelocity=Vector2.zero;
+            Physics2D.SyncTransforms();
+            return (float)typeof(JumpPrototype).GetMethod("MusicThreat",Flags).Invoke(game,null);
+        }
+        try
+        {
+            Check(At(-8)==0,"audio stays calm far from hazards");
+            float near=At(3.8f);
+            Check(near>.95f,"audio tension rises before the first spike");
+            Check(At(6.2f)<near,"passed spike releases audio tension");
+            Check(At(19.9f)==0,"automatic pad alone does not trigger danger music");
+            Check(At(60)==0,"hazards behind the player do not sustain tension");
+        }
+        finally { body.position=position; body.linearVelocity=velocity; Physics2D.SyncTransforms(); }
+    }
+
     private static PrototypeLevels.Hazard FirstPad()
     {
         foreach(var hazard in PrototypeLevels.Get(1).Hazards)

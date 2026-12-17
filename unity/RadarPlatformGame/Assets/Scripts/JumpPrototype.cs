@@ -488,7 +488,7 @@ public class JumpPrototype : MonoBehaviour
         if (player == null || gameCamera == null) return;
         sound?.ObserveCountdown(Countdown, roundStarted && running);
         bool musicActive = roundStarted && running && !waitingForInput && Countdown <= 0;
-        sound?.SetMusicContext(musicActive);
+        sound?.SetMusicContext(musicActive, musicActive ? MusicThreat() : 0);
         Vector3 position = gameCamera.transform.position;
         // transform.position, Rigidbody2D'nin görüntü kareleri arasındaki yumuşatılmış konumudur.
         // Kamerayı doğrudan fizik adımlarına bağlamak görüntüde küçük sıçramalar oluşturabilir.
@@ -503,6 +503,24 @@ public class JumpPrototype : MonoBehaviour
             groundMaterial.SetVector("_SpotRadii", new Vector4(spotlightRadius, spotlightRadius * 0.75f, 0, 0));
             groundMaterial.SetFloat("_Ambient", distantVisibility);
         }
+    }
+
+    // Yalnız müzik yoğunluğunu hesaplar; engellerin davranışını veya girdiyi değiştirmez.
+    private float MusicThreat()
+    {
+        float nearest = float.PositiveInfinity;
+        float front = player.position.x + .4f;
+        foreach (var hazard in hazards)
+        {
+            var d = hazard.Definition;
+            if (d.Type == HazardType.BouncePad) continue;
+            if (d.Type == HazardType.PulseGate && !hazard.GateClosed && !hazard.Warning) continue;
+            float center = hazard.transform.position.x;
+            if (center + d.Width / 2 < player.position.x - .4f) continue;
+            nearest = Mathf.Min(nearest, Mathf.Max(0, center - d.Width / 2 - front));
+        }
+        float speed = Mathf.Max(RunSpeed, Mathf.Abs(player.linearVelocity.x));
+        return NeonAudio.ThreatAt(nearest / Mathf.Max(.1f, speed));
     }
 
     // Tur sonunda kareyi dondurur ve sonucu ekrana aktarır.

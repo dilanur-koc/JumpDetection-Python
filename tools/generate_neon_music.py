@@ -74,9 +74,45 @@ def render():
     return np.rint(song*32767).astype('<i2')
 
 
+def render_tension():
+    # Ana müziğin akorları ve ölçü uzunluğu aynıdır. Yaklaşınca hızlı nabız ve
+    # gergin arpejler duyulur; ana ritim ve ses perdesi değişmez.
+    rng = np.random.default_rng(17122027)
+    layer = np.zeros((FRAMES, 2))
+    chords = [[62,65,69], [58,62,65], [60,65,69], [60,64,67]]
+    def add(beat, data, gain, pan):
+        start = round(beat * BEAT * RATE) % FRAMES
+        stereo = data[:, None] * gain * np.array([np.sqrt((1-pan)/2),np.sqrt((1+pan)/2)])
+        size = min(len(data), FRAMES-start)
+        layer[start:start+size] += stereo[:size]
+        if size < len(data): layer[:len(data)-size] += stereo[size:]
+    for bar in range(BARS):
+        chord = chords[(bar//2) % 4]
+        for step in range(16):
+            t = np.arange(round(.21*RATE))/RATE
+            note = chord[[0,2,1,2][step%4]] + (12 if step%4<2 else 24)
+            f = 440*2**((note-69)/12)
+            envelope = np.minimum(t/.003,1)*np.minimum((.21-t)/.025,1)*np.exp(-t*17)
+            phase = 2*np.pi*f*t
+            pulse = (np.sin(phase)+.28*np.sin(phase*2)+.09*np.sin(phase*3))*envelope
+            add(bar*4+step*.25,pulse,.14,-.45 if step%2 else .45)
+            if step%4 in (0,2):
+                t = np.arange(round(.17*RATE))/RATE
+                throb = np.sin(2*np.pi*65*t)*np.exp(-t*26)*np.minimum(t/.004,1)
+                add(bar*4+step*.25,throb,.22,0)
+        # Hafif stereo yükseliş dokusu; siren veya ani yüksek ses kullanılmaz.
+        t = np.arange(round(4*BEAT*RATE))/RATE
+        noise = rng.uniform(-1,1,len(t)); air = noise-np.roll(noise,1)
+        env = np.sin(np.pi*t/(4*BEAT))**2
+        add(bar*4,air*env,.014,(-1)**bar*.7)
+    layer = np.tanh(layer*1.5)
+    layer *= .65/np.max(np.abs(layer))
+    return np.rint(layer*32767).astype('<i2')
+
+
 if __name__ == "__main__":
     DEST.parent.mkdir(parents=True, exist_ok=True)
-    song = render()
-    with wave.open(str(DEST), "wb") as output:
-        output.setparams((2,2,RATE,0,"NONE","not compressed")); output.writeframes(song.tobytes())
-    print(f"NeonMusic: {len(song)/RATE:.2f}s, {BPM} BPM, stereo")
+    for name, song in [('NeonMusic',render()),('NeonTension',render_tension())]:
+        with wave.open(str(DEST.with_name(name+'.wav')), "wb") as output:
+            output.setparams((2,2,RATE,0,"NONE","not compressed"));output.writeframes(song.tobytes())
+        print(f"{name}: {len(song)/RATE:.2f}s, {BPM} BPM, stereo, peak={np.max(np.abs(song.astype(float)))/32767:.3f}")
