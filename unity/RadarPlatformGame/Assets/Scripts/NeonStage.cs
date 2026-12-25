@@ -457,7 +457,18 @@ public sealed class NeonStage : MonoBehaviour
         EmitBurst(position, Lime, 24);
     }
 
-    private void EmitBurst(Vector2 position, Color color, int amount, float strength = 1, bool jump = false)
+    public void EmitPass(Vector2 position) => EmitBurst(position,Cyan,10,.65f,false,.3f);
+    public void EmitBounce(Vector2 position) => EmitBurst(position-Vector2.up*.38f,Lime,6,.55f);
+    public void SetStreak(int multiplier)
+    {
+        if(trail==null) return;
+        float boost=multiplier>=3 ? (multiplier-2)/3f : 0;
+        trail.time=.16f+.11f*boost;
+        trail.widthMultiplier=.16f+.03f*boost;
+        trail.startColor=new Color(Cyan.r,Cyan.g,Cyan.b,.6f+.25f*boost);
+    }
+
+    private void EmitBurst(Vector2 position, Color color, int amount, float strength = 1, bool jump = false, float lifetime=0)
     {
         // Zıplama daha belirgin, iniş daha küçük ve kısadır. Halkayı ve kıvılcımları aynı noktada başlat.
         Pulse pulse = pulses[nextPulse];
@@ -478,12 +489,13 @@ public sealed class NeonStage : MonoBehaviour
                     jump ? Random.Range(1.6f, 3.2f) : Random.Range(0.5f, 2.1f)) * strength,
                 startColor = color,
                 startSize = jump ? Random.Range(0.075f, 0.12f) : Random.Range(0.035f, 0.065f),
-                startLifetime = jump ? Random.Range(0.32f, 0.46f) : Random.Range(0.18f, 0.28f),
+                startLifetime = lifetime>0 ? lifetime : jump ? Random.Range(0.32f, 0.46f) : Random.Range(0.18f, 0.28f),
             }, 1);
     }
 
     public void ResetEffects()
     {
+        SetStreak(0);
         // RETRY sırasında önceki turdan iz, parçacık veya açık halka bırakma.
         if (trail != null)
         {

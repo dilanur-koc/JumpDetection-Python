@@ -18,7 +18,7 @@ public sealed class GameAccountClient : MonoBehaviour
         public string inputSource, createdAtUtc;
         public bool completed;
     }
-    [Serializable] public sealed class Progress { public int levelNumber, bestScore, legacyBestScore; public bool isCompleted; public string updatedAtUtc; }
+    [Serializable] public sealed class Progress { public int levelNumber, bestScore, legacyBestScore, bonusBestScore; public bool isCompleted; public string updatedAtUtc; }
     [Serializable] private sealed class Credentials { public string userName, password; }
     [Serializable] private sealed class TokenReply { public string accessToken; public long expiresIn; }
     [Serializable] private sealed class ResultList { public GameResult[] items; }
@@ -132,7 +132,7 @@ public sealed class GameAccountClient : MonoBehaviour
         Levels = progress.items;
     }
 
-    // Skor şimdilik ilerleme yüzdesinden üretilir. Kullanıcı ID'sini sunucu token'dan bulur.
+    // Sürüm 3 skoru yol+bonus içerir. Kullanıcı ID'sini sunucu token'dan bulur.
     // POST otomatik tekrarlanmaz. Yanıt kaybolursa aynı turun iki kez eklenmesi önlenir.
     public void SaveRound(int levelNumber, int score, int durationMs, string source, bool completed)
     {
@@ -172,6 +172,8 @@ public sealed class GameAccountClient : MonoBehaviour
     { foreach(var level in Levels) if(level.levelNumber==number) return level.isCompleted; return false; }
     public bool IsLevelUnlocked(int number) => number>=1 && number<=PrototypeLevels.Count && (number==1 || IsLevelCompleted(number-1));
     public int BestScore(int number)
+    { foreach(var level in Levels) if(level.levelNumber==number) return level.bonusBestScore; return 0; }
+    public int CourseTwoBestScore(int number)
     { foreach(var level in Levels) if(level.levelNumber==number) return level.bestScore; return 0; }
     public int LegacyBestScore(int number)
     { foreach(var level in Levels) if(level.levelNumber==number) return level.legacyBestScore; return 0; }
@@ -180,7 +182,7 @@ public sealed class GameAccountClient : MonoBehaviour
         var levels=new System.Collections.Generic.List<Progress>(Levels);
         var progress=levels.Find(p=>p.levelNumber==number);
         if(progress==null) { progress=new Progress{levelNumber=number}; levels.Add(progress); }
-        progress.isCompleted|=completed; progress.bestScore=Math.Max(progress.bestScore,score);
+        progress.isCompleted|=completed; progress.bonusBestScore=Math.Max(progress.bonusBestScore,score);
         progress.updatedAtUtc=DateTime.UtcNow.ToString("O"); Levels=levels.ToArray();
         var results=new System.Collections.Generic.List<GameResult>(Results);
         results.Insert(0,new GameResult{levelNumber=number,score=score,durationMs=duration,courseVersion=PrototypeLevels.CourseVersion,inputSource=source,completed=completed,createdAtUtc=DateTime.UtcNow.ToString("O")});

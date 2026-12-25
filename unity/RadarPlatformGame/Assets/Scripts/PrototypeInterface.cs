@@ -86,6 +86,7 @@ public sealed class PrototypeInterface : MonoBehaviour
                         }, small);
                 }
                 if (diagnostics) DrawDiagnostics(width, height);
+                game.DrawRunFeedback(width,height,small);
             }
             else
             {
@@ -232,8 +233,10 @@ public sealed class PrototypeInterface : MonoBehaviour
             GUI.Label(new Rect(left,top+317,600,22),"REQUIRED JUMPS / "+level.RequiredJumps+"  ·  FREE BOUNCES SEPARATE",caption);
             int best=account.BestScore(mapFocus);
             int legacy=account.LegacyBestScore(mapFocus);
-            GUI.Label(new Rect(left+650,top+280,320,22),"NEW COURSE BEST / "+(best>0 ? best.ToString() : "—"),caption);
-            GUI.Label(new Rect(left+650,top+306,320,22),"LEGACY BEST / "+(legacy>0 ? legacy.ToString() : "—"),caption);
+            int courseTwo=account.CourseTwoBestScore(mapFocus);
+            GUI.Label(new Rect(left+650,top+270,360,22),"BONUS COURSE BEST / "+(best>0 ? best.ToString() : "—"),caption);
+            GUI.Label(new Rect(left+650,top+294,360,22),"COURSE 2 BEST / "+(courseTwo>0 ? courseTwo.ToString() : "—"),caption);
+            GUI.Label(new Rect(left+650,top+318,360,22),"LEGACY BEST / "+(legacy>0 ? legacy.ToString() : "—"),caption);
             GUI.Label(new Rect(left,top+341,940,24),level.Hint,caption);
             int source=GUI.Toolbar(new Rect(left,top+370,620,38),game.SourceSelection,inputNames,button);
             if(source!=game.SourceSelection) { game.Sound?.PlayClick(); game.SelectSource(source); }
@@ -336,6 +339,7 @@ public sealed class PrototypeInterface : MonoBehaviour
     {
         GUI.Label(new Rect(36, 28, 330, 26), game.LevelNumber.ToString("00") + "  /  " + game.LevelName, caption);
         GUI.Label(new Rect(36, 56, 270, 24), account.DisplayName, small);
+        GUI.Label(new Rect(width/2-230,30,460,28),"SCORE "+game.Score+"   BONUS +"+game.BonusScore+"   x"+game.PassMultiplier,small);
         GUI.enabled = !account.IsBusy;
         if (game.IsRunning && TextButton(new Rect(width - 328, 26, 90, 30), "RETRY")) game.RetryRun();
         if (TextButton(new Rect(width - 225, 26, 90, 30), "MENU")) { game.ReturnToLobby(); page = Page.Levels; }
@@ -383,7 +387,7 @@ public sealed class PrototypeInterface : MonoBehaviour
             GUI.Label(new Rect(left + 240, y, 130, 28), result.score.ToString(), small);
             GUI.Label(new Rect(left + 420, y, 130, 28), (result.durationMs / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " s", small);
             GUI.Label(new Rect(left + 600, y, 300, 28), (result.completed ? "COMPLETE" : "NOT COMPLETED")
-                +(result.courseVersion<PrototypeLevels.CourseVersion ? " / LEGACY" : " / NEW"), small);
+                +(result.courseVersion==1 ? " / LEGACY" : result.courseVersion==2 ? " / COURSE 2" : " / BONUS"), small);
         }
     }
 

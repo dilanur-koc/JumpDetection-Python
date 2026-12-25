@@ -91,6 +91,7 @@ public static class PrototypeLevelChecks
                 CheckImmediateRejump();
                 NeonAudioChecks.Verify(game.Sound);
                 CheckAudioApproach();
+                ObstaclePassChecks.Verify(game);
             }
             if (scenario < 20)
             {
@@ -132,7 +133,7 @@ public static class PrototypeLevelChecks
                             bool post = context.Request.HttpMethod == "POST";
                             if (post)
                                 using (var reader = new StreamReader(context.Request.InputStream)) postedBody = reader.ReadToEnd();
-                            string reply=context.Request.Url.AbsolutePath=="/api/progress" ? "[{\"levelNumber\":1,\"isCompleted\":true,\"bestScore\":350,\"legacyBestScore\":1000},{\"levelNumber\":2,\"isCompleted\":false,\"bestScore\":350,\"legacyBestScore\":900}]" : "[]";
+                            string reply=context.Request.Url.AbsolutePath=="/api/progress" ? "[{\"levelNumber\":1,\"isCompleted\":true,\"bestScore\":350,\"legacyBestScore\":1000,\"bonusBestScore\":2400},{\"levelNumber\":2,\"isCompleted\":false,\"bestScore\":350,\"legacyBestScore\":900,\"bonusBestScore\":2100}]" : "[]";
                             byte[] bytes = Encoding.UTF8.GetBytes(post ? "{}" : reply);
                             context.Response.StatusCode = 200;
                             context.Response.ContentType = "application/json";
@@ -148,18 +149,18 @@ public static class PrototypeLevelChecks
                 typeof(GameAccountClient).GetProperty("User").SetValue(account,new GameAccountClient.Profile{id=1,userName="isolated-test"});
                 Set(account,"accessToken","dummy-no-api-access");
                 Set(account,"expiresAtUtc",DateTime.UtcNow.AddHours(1));
-                account.SaveRound(5,1000,6000,"camera",true);
+                account.SaveRound(5,4000,6000,"camera",true);
                 phase = 1;
             }
             else if (phase == 1 && !account.IsBusy)
             {
                 var posted = postedBody == null ? null : JsonUtility.FromJson<PostedResult>(postedBody);
-                Check(posted != null && posted.levelNumber == 5 && posted.score == 1000 && posted.completed
-                    && posted.durationMs == 6000 && posted.inputSource == "camera" && posted.courseVersion==2, "SaveRound posts camera source and selected level to the mock API");
+                Check(posted != null && posted.levelNumber == 5 && posted.score == 4000 && posted.completed
+                    && posted.durationMs == 6000 && posted.inputSource == "camera" && posted.courseVersion==3, "SaveRound posts camera source and selected level to the mock API");
                 fakeApi.Stop();
                 var ui = UnityEngine.Object.FindAnyObjectByType<PrototypeInterface>();
                 game.ReturnToLobby(); game.SelectLevel(1);
-                Check(account.BestScore(2)==350 && account.LegacyBestScore(2)==900,"legacy and new course best scores remain separate");
+                Check(account.BestScore(2)==2100 && account.CourseTwoBestScore(2)==350 && account.LegacyBestScore(2)==900,"three score generations remain separate");
                 CheckMapLayout(ui);
                 Set(ui,"mapFocus",2);
                 Set(ui, "hadSession", true);
@@ -508,12 +509,20 @@ public static class PrototypeLevelChecks
         Set(game, "runStartsAt", Time.time - 1);
         var body = (Rigidbody2D)Get(game, "player");
         body.position = new Vector2(36.5f, -1.59f);
+        var tracker=(ObstaclePassTracker)Get(game,"passes");
+        var announce=(Action<ObstaclePassTracker.Notice>)Get(game,"passNotice");
+        tracker.Observe(new Bounds(new Vector3(20,0,0),new Vector3(.8f,.8f,0)),true,announce);
+        int bonusBeforeHit=game.BonusScore,appliedBeforeHit=game.JumpCount;
         Physics2D.SyncTransforms(); Physics2D.Simulate(.02f);
         Call(game, "FixedUpdate");
+        Check(game.BonusScore==bonusBeforeHit && game.PassMultiplier==0 && game.JumpCount==appliedBeforeHit,
+            "collision takes precedence over passes and resets streak without changing Applied");
         Check(!game.IsRunning && !game.CanAdvance && game.Progress < 1, "collision ends the run without unlocking NEXT RUN");
         game.NextLevel();
         Check(game.LevelNumber == 2 && !game.IsRunning, "NEXT RUN cannot skip a failed level");
         game.RetryRun();
+        Check(game.BonusScore==0 && game.PassedObstacles==0 && game.ClearedCombos==0 && game.PassMultiplier==0,
+            "real Retry clears pass/combo scores and multiplier");
         Check(game.LevelNumber == 2 && game.IsRunning && game.Countdown > 0 && game.JumpCount == 0
             && Mathf.Abs(body.position.x + 8) < .001f, "retry after collision resets the same level");
         game.ReturnToLobby();
@@ -621,6 +630,12 @@ public static class PrototypeLevelChecks
         Check(backdrop.bounds.min.x <= camera.transform.position.x - halfWidth
             && backdrop.bounds.max.x >= camera.transform.position.x + halfWidth, "panorama covers level " + level + " finish");
         Call(game,"FixedUpdate");
+        int rewardHazards=runtime.Count-expectedPads, expectedBonus=500*definition.Combos.Count;
+        for(int n=1;n<=rewardHazards;n++) expectedBonus+=100*Mathf.Min(5,n);
+        Check(game.PassedObstacles==rewardHazards && game.ClearedCombos==definition.Combos.Count
+            && game.BonusScore==expectedBonus && game.Score==1000+expectedBonus,
+            "all pass/combo bonuses included at finish, level "+level+" source "+source+" score="+game.Score);
+        Check(account.BestScore(level)==game.Score,"guest best includes road plus bonus");
         Check(!game.IsRunning && game.ResultText=="Finish reached!" && account.IsLevelCompleted(level),"completion updates map progress");
         if(level<5)
         {

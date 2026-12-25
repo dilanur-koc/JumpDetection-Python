@@ -6,7 +6,7 @@ public static class PrototypeLevels
 {
     public enum HazardType { Block, Spikes, LaserFence, PulseGate, Gap, MovingBlock, Drone, SawRoller, BouncePad, CrumbleTile }
     public enum ComboKind { SpikeRun, PadIntro, TrampolineLaunch, LaserCrossing, GateRhythm, CrumbleBridge, FallingSteps, BounceChain, GapCrossing, DroneTunnel, FinalMix }
-    public const int CourseVersion = 2;
+    public const int CourseVersion = 3;
     // Yalnız parkur yerleşimindeki rahatlık payı; oyuncunun girdisini bekleten bir kilit değildir.
     public const float RecoverySeconds = 1f;
     public sealed class Combo

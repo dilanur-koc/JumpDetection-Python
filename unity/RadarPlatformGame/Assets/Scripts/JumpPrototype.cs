@@ -66,6 +66,10 @@ public class JumpPrototype : MonoBehaviour
     private readonly List<Collider2D> platforms = new List<Collider2D>();
     private readonly List<Collider2D> obstacles = new List<Collider2D>();
     private NeonStage stage;
+    private ObstaclePassTracker passes;
+    private readonly NeonRunFeedback feedback=new NeonRunFeedback();
+    private Action<ObstaclePassTracker.Notice> passNotice;
+    private Vector3 previousShake;
     private readonly List<NeonHazard> hazards = new List<NeonHazard>();
     private readonly List<Vector2> groundSegments = new List<Vector2>();
     private float roundElapsed;
@@ -207,6 +211,8 @@ public class JumpPrototype : MonoBehaviour
         foreach (var deck in CurrentLevel.Decks)
             CreatePlatform("Platform " + (++index), deck.Left, deck.Right, deck.Top);
         foreach (var hazard in CurrentLevel.Hazards) hazards.Add(CreateObstacle(hazard));
+        passes=new ObstaclePassTracker(hazards,CurrentLevel.Combos);
+        passNotice=HandlePass;
         Physics2D.SyncTransforms();
         stage = courseRoot.gameObject.AddComponent<NeonStage>();
         stage.Initialize(sprite, material, gameCamera, player, character, platforms, obstacles, FinishX, hazards, groundSegments, CurrentLevel.Combos);
@@ -424,10 +430,13 @@ public class JumpPrototype : MonoBehaviour
             if(cause!=null) fallCause=cause;
         }
         if(player.position.y < -5) { Finish(fallCause ?? "You fell"); return; }
+        bool onFloor = character.IsGrounded;
+        // Temas sonucu belirlendikten sonra ödüllendir; aynı adımda ölüm ve geçiş olmasın.
+        // Bitişten önce çalışır: son engelin güvenli iniş bonusu kayda dahil edilir.
+        if(!waitingForInput) passes.Observe(playerCollider.bounds,onFloor && player.linearVelocity.y<=.05f,passNotice);
         // Çukura düşerken yatayda bitişi geçmek başarı sayılmaz.
         if(player.position.x>=FinishX && player.position.y>=-1.8f) { Finish("Finish reached!"); return; }
         Vector2 velocity = player.linearVelocity;
-        bool onFloor = character.IsGrounded;
         sound?.ObserveGround(onFloor);
         // Bu sayaç yalnız tanı içindir; iniş sonrasında zıplamayı geciktirmez.
         groundedSeconds=onFloor && velocity.y<=.05f ? groundedSeconds+Time.fixedDeltaTime : 0;
@@ -471,7 +480,7 @@ public class JumpPrototype : MonoBehaviour
         if(!waitingForInput && !jumpApplied)
             foreach(var hazard in hazards)
                 if(hazard.TryBounce(playerCollider,onFloor,velocity.y))
-                { velocity.y=jumpSpeed; jumpApplied=true; groundedSeconds=0; padBounces++; stage.EmitJump(player.position); sound?.PlayBounce(); break; }
+                { velocity.y=jumpSpeed; jumpApplied=true; groundedSeconds=0; padBounces++; stage.EmitBounce(player.position); sound?.PlayBounce(); break; }
         jumpPending = false;
         if(!waitingForInput) roundElapsed+=Time.fixedDeltaTime;
         // Kamera zıplamasında kare engelin üstünden biraz daha uzağa ilerlesin.
@@ -489,14 +498,15 @@ public class JumpPrototype : MonoBehaviour
         sound?.ObserveCountdown(Countdown, roundStarted && running);
         bool musicActive = roundStarted && running && !waitingForInput && Countdown <= 0;
         sound?.SetMusicContext(musicActive, musicActive ? MusicThreat() : 0);
-        Vector3 position = gameCamera.transform.position;
+        Vector3 position = gameCamera.transform.position-previousShake;
         // transform.position, Rigidbody2D'nin görüntü kareleri arasındaki yumuşatılmış konumudur.
         // Kamerayı doğrudan fizik adımlarına bağlamak görüntüde küçük sıçramalar oluşturabilir.
         // Kamera girdisinde kare başlangıçta ekranın sağ tarafına ilerlesin.
         float lookAhead = source == InputSource.Camera ? -0.5f : 2f;
         float target = Mathf.Clamp(player.transform.position.x + lookAhead, -6, FinishX - 2);
         position.x = Mathf.Lerp(position.x, target, 1 - Mathf.Exp(-8 * Time.deltaTime));
-        gameCamera.transform.position = position;
+        previousShake=feedback.CameraOffset;
+        gameCamera.transform.position = position+previousShake;
         if (groundMaterial != null)
         {
             groundMaterial.SetVector("_SpotCenter", new Vector4(position.x, position.y, 0, 0));
@@ -523,18 +533,31 @@ public class JumpPrototype : MonoBehaviour
         return NeonAudio.ThreatAt(nearest / Mathf.Max(.1f, speed));
     }
 
+    private void HandlePass(ObstaclePassTracker.Notice notice)
+    {
+        if(notice.Combo) { feedback.Combo(); sound?.PlayCombo(); }
+        else
+        {
+            feedback.Pass(notice.Points,notice.Multiplier,player.position);
+            stage.EmitPass(notice.Position); stage.SetStreak(notice.Multiplier);
+            sound?.PlayPass(notice.Multiplier);
+        }
+    }
+    public void DrawRunFeedback(float width,float height,GUIStyle style) => feedback.Draw(gameCamera,width,height,style);
+
     // Tur sonunda kareyi dondurur ve sonucu ekrana aktarır.
     private void Finish(string message)
     {
         running = false;
         result = message;
+        if(message!="Finish reached!") { feedback.Hit(passes.LoseStreak()); stage.SetStreak(0); }
         sound?.EndRun(message == "Finish reached!");
         player.linearVelocity = Vector2.zero;
         player.simulated = false;
         character.FinishPose(message=="Finish reached!");
         if (message=="Finish reached!") stage.EmitFinish(player.position);
         jumpPending = false;
-        // Bitmiş tur bir kez kaydedilir. Skor şimdilik parkur ilerlemesi * 1000'dir.
+        // Bitmiş tur bir kez kaydedilir. Sürüm 3: yol puanı + ayrı biriktirilen bonus.
         int duration = Mathf.RoundToInt(Mathf.Clamp((Time.time - runStartsAt) * 1000, 0, int.MaxValue));
         account.SaveRound(levelNumber,Score,duration,roundInputSource,player.position.x>=FinishX && player.position.y>=-1.8f);
     }
@@ -544,6 +567,7 @@ public class JumpPrototype : MonoBehaviour
     {
         if (player == null) return;
         sound?.ResetRun();
+        passes?.Reset(); feedback.Reset(); previousShake=Vector3.zero;
         if(account!=null && account.CanPlay && !account.IsLevelUnlocked(levelNumber)) { levelNumber=1; BuildCourse(); }
         player.simulated = account != null && account.CanPlay;
         player.position = new Vector2(-8, -1.6f);
@@ -708,7 +732,12 @@ public class JumpPrototype : MonoBehaviour
     public bool CanAdvance => roundStarted && !running && result=="Finish reached!" && levelNumber<PrototypeLevels.Count && account.IsLevelUnlocked(levelNumber+1);
     public bool IsRunning => running;
     public float Progress => player == null ? 0 : Mathf.Clamp01((player.position.x + 8) / (FinishX + 8));
-    public int Score => Mathf.RoundToInt(Progress * 1000);
+    public int RoadScore => Mathf.RoundToInt(Progress * 1000);
+    public int BonusScore => passes==null ? 0 : passes.Bonus;
+    public int Score => RoadScore+BonusScore;
+    public int PassMultiplier => passes==null ? 0 : passes.Multiplier;
+    public int PassedObstacles => passes==null ? 0 : passes.PassedCount;
+    public int ClearedCombos => passes==null ? 0 : passes.ComboCount;
     public int JumpCount => jumps;
     public int PadBounces => padBounces;
     public float RoundElapsed => roundElapsed;

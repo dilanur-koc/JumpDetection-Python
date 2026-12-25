@@ -1,37 +1,37 @@
 using System;
 using System.Diagnostics;
-using System.Globalization;
 using System.Reflection;
-using System.Text.RegularExpressions;
-using System.Threading;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using Debug=UnityEngine.Debug;
 
-// Gerçek Python CLI ve gerçek zamanlı Unity fiziği. Donanım veya kullanıcı hesabı kullanmaz.
+// Gerçek Python CLI/UDP + kontrollü Unity fiziği. Sabit saniye ritmi parkurun kalkış
+// noktalarını temsil etmez. Donanım, insan tepki süresi veya canlı algılama testi değildir.
 public static class ComboSimulatorChecks
 {
     private const BindingFlags Flags=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
     private static JumpPrototype game;
     private static GameAccountClient account;
     private static Process sender;
-    private static int level,phase;
-    private static double began;
-    private static long packets,lastStamp,minInterval,maxInterval;
-    private static int lastApplied;
-    private static int firstLevel=1;
+    private static Rigidbody2D body;
+    private static PrototypeCharacter character;
+    private static int level,nextTakeoff,applied,packets,firstLevel=1;
+    private static double began,sentAt;
+    private static float[][] takeoffs;
     private const string Repo=@"C:\Users\Dila\Documents\JumpDetectionTest";
-    private static void Set(object target,string field,object value) => target.GetType().GetField(field,Flags).SetValue(target,value);
-    private static object Get(object target,string field) => target.GetType().GetField(field,Flags).GetValue(target);
+    private static object Get(object target,string name)=>target.GetType().GetField(name,Flags).GetValue(target);
+    private static void Set(object target,string name,object value)=>target.GetType().GetField(name,Flags).SetValue(target,value);
+    private static void Call(object target,string method)=>target.GetType().GetMethod(method,Flags).Invoke(target,null);
     public static void Run()
     {
-        if(!Application.isBatchMode) throw new InvalidOperationException("Use an isolated batchmode project.");
+        if(!Application.isBatchMode) throw new InvalidOperationException("Isolated batch project only.");
         EditorSettings.enterPlayModeOptionsEnabled=true;
         EditorSettings.enterPlayModeOptions=EnterPlayModeOptions.DisableDomainReload;
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
-        new GameObject("Real one-second simulator integration").AddComponent<JumpPrototype>();
-        level=phase=0; began=EditorApplication.timeSinceStartup;
+        new GameObject("Python CLI course checks").AddComponent<JumpPrototype>();
+        level=0; firstLevel=1; game=null; began=EditorApplication.timeSinceStartup;
+        takeoffs=(float[][])typeof(PrototypeLevelChecks).GetField("Takeoffs",BindingFlags.Static|BindingFlags.NonPublic).GetValue(null);
         EditorApplication.update+=Tick; EditorApplication.isPlaying=true;
     }
     public static void RunLevelFive() { Run(); level=4; firstLevel=5; }
@@ -40,75 +40,81 @@ public static class ComboSimulatorChecks
         try
         {
             if(!EditorApplication.isPlaying || Time.frameCount<20) return;
+            if(EditorApplication.timeSinceStartup-began>150) throw new Exception("CLI checks timed out.");
             if(game==null)
             {
-                Physics2D.simulationMode=SimulationMode2D.FixedUpdate;
-                game=UnityEngine.Object.FindAnyObjectByType<JumpPrototype>();
-                if(game==null) return;
-                account=(GameAccountClient)Get(game,"account");
-                account.StartGuestSession();
-                for(int previous=1;previous<=level;previous++) account.SaveRound(previous,1000,0,"simulator",true);
+                game=UnityEngine.Object.FindAnyObjectByType<JumpPrototype>(); if(game==null) return;
+                game.enabled=false; Physics2D.simulationMode=SimulationMode2D.Script;
+                account=(GameAccountClient)Get(game,"account"); account.StartGuestSession();
+                for(int n=1;n<=level;n++) account.SaveRound(n,1000,0,"simulator",true);
                 Set(game,"hadSession",true); Set(game,"udpPort",15066);
-                var ui=UnityEngine.Object.FindAnyObjectByType<PrototypeInterface>(); ui.enabled=false;
-                game.SetWorldVisible(true); BeginLevel();
+                UnityEngine.Object.FindAnyObjectByType<PrototypeInterface>().enabled=false;
+                body=(Rigidbody2D)Get(game,"player"); character=(PrototypeCharacter)Get(game,"character");
+                BeginLevel(); return;
             }
-            if(EditorApplication.timeSinceStartup-began>60) throw new Exception("Simulator timeout on level "+level);
-            if(phase==1 && game.Countdown<=0)
+            if(sender!=null)
             {
-                packets=lastStamp=maxInterval=0; minInterval=long.MaxValue; lastApplied=0;
-                sender=new Process { StartInfo=new ProcessStartInfo {
-                    FileName=@"C:\Users\Dila\AppData\Local\Programs\Python\Python312\python.exe",
-                    Arguments="-u -m game_bridge simulate --port 15066 --count 70 --interval 1.0",
-                    WorkingDirectory=Repo,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true
-                }};
-                sender.OutputDataReceived+=(_,e)=> {
-                    if(e.Data==null) return;
-                    var match=Regex.Match(e.Data,"sent_at_unix_ms\"\\s*:\\s*(\\d+)");
-                    if(!match.Success) return;
-                    long stamp=long.Parse(match.Groups[1].Value,CultureInfo.InvariantCulture);
-                    long previous=Interlocked.Exchange(ref lastStamp,stamp);
-                    if(previous>0) { long interval=stamp-previous; minInterval=Math.Min(minInterval,interval); maxInterval=Math.Max(maxInterval,interval); }
-                    Interlocked.Increment(ref packets);
-                };
-                sender.ErrorDataReceived+=(_,e)=>{if(e.Data!=null) Debug.Log("SIM CLI stderr: "+e.Data);};
-                sender.Start(); sender.BeginOutputReadLine(); sender.BeginErrorReadLine(); phase=2;
-                Debug.Log("SIM CLI START level "+level+" / interval=1.0 / port=15066");
+                if(!sender.HasExited)
+                { if(EditorApplication.timeSinceStartup-sentAt>5) throw new Exception("Python sender timed out."); return; }
+                string output=sender.StandardOutput.ReadToEnd(),error=sender.StandardError.ReadToEnd();
+                if(sender.ExitCode!=0 || !output.Contains("sent_at_unix_ms")) throw new Exception("Python CLI failed: "+error);
+                sender.Dispose(); sender=null; packets++;
+                Call(game,"ReceiveEvents"); Step(); applied++;
+                if(game.JumpCount!=applied) throw new Exception("CLI request was not applied at its grounded takeoff, level "+level);
             }
-            if(phase==2 && game.JumpCount!=lastApplied)
+            for(int step=0;step<120;step++)
             {
-                lastApplied=game.JumpCount;
-                var body=(Rigidbody2D)Get(game,"player");
-                Debug.Log("SIM TRACE level "+level+" t="+game.RoundElapsed.ToString("F2",CultureInfo.InvariantCulture)
-                    +" x="+body.position.x.ToString("F2",CultureInfo.InvariantCulture)+" applied="+lastApplied+" pads="+game.PadBounces);
-            }
-            if(phase==2 && !game.IsRunning)
-            {
-                StopSender();
-                var body=(Rigidbody2D)Get(game,"player");
-                if(game.ResultText!="Finish reached!") throw new Exception("SIM CLI FAIL level "+level+" x="+body.position.x+" / "+game.ResultText);
-                int pads=0; foreach(var h in PrototypeLevels.Get(level).Hazards) if(h.Type==PrototypeLevels.HazardType.BouncePad) pads++;
-                if(game.PadBounces!=pads || packets<3)
-                    throw new Exception("Simulator count check failed on level "+level+" / pads="+game.PadBounces+" expected="+pads);
-                Debug.Log("SIM CLI PASS level "+level+" / packets="+packets+" applied="+game.JumpCount+" pads="+game.PadBounces
-                    +" minRecovery="+game.MinimumAppliedRecovery.ToString("F2",CultureInfo.InvariantCulture)
-                    +" intervalMs="+minInterval+".."+maxInterval);
-                if(level==5) { Debug.Log("SIMULATOR CHECKS PASSED / levels "+firstLevel+"..5"); EditorApplication.update-=Tick; EditorApplication.Exit(0); }
-                else BeginLevel();
+                if(!game.IsRunning) { CompleteLevel(); return; }
+                if(nextTakeoff<takeoffs[level-1].Length && body.position.x>=takeoffs[level-1][nextTakeoff]
+                    && character.IsGrounded && body.linearVelocity.y<=.05f)
+                { nextTakeoff++; SendOne(); return; }
+                Step();
             }
         }
         catch(Exception error)
         { StopSender(); Debug.LogException(error); EditorApplication.update-=Tick; EditorApplication.Exit(1); }
     }
+    private static void Step()
+    {
+        Call(game,"FixedUpdate"); Physics2D.Simulate(.02f); Call(Get(game,"stage"),"LateUpdate");
+    }
     private static void BeginLevel()
     {
-        level++; game.ReturnToLobby();
+        level++; nextTakeoff=applied=packets=0; game.ReturnToLobby();
         if(!game.SelectLevel(level)) throw new Exception("Level selection failed: "+level);
-        game.SelectSource(1); game.RetryRun(); began=EditorApplication.timeSinceStartup; phase=1;
+        game.SelectSource(1); game.RetryRun(); Set(game,"runStartsAt",Time.time-1);
+        for(int n=0;n<20;n++) Step();
+        SendOne(); // İlk olay turun başlatma zıplamasıdır; engel puanı değildir.
+    }
+    private static void SendOne()
+    {
+        // CLI beklenirken yalnız testin fizik saati durur; üretim oyununda bekleme eklenmez.
+        sender=Process.Start(new ProcessStartInfo {
+            FileName=@"C:\Users\Dila\AppData\Local\Programs\Python\Python312\python.exe",
+            Arguments="-u -m game_bridge simulate --port 15066 --count 1",
+            WorkingDirectory=Repo,UseShellExecute=false,CreateNoWindow=true,
+            RedirectStandardOutput=true,RedirectStandardError=true
+        });
+        sentAt=EditorApplication.timeSinceStartup;
+    }
+    private static void CompleteLevel()
+    {
+        var definition=PrototypeLevels.Get(level);
+        if(game.ResultText!="Finish reached!") throw new Exception("SIM CLI FAIL level "+level+" x="+body.position.x+" / "+game.ResultText);
+        int pads=0; foreach(var h in definition.Hazards) if(h.Type==PrototypeLevels.HazardType.BouncePad) pads++;
+        int obstacles=definition.Hazards.Count-pads,bonus=definition.Combos.Count*500;
+        for(int n=1;n<=obstacles;n++) bonus+=100*Mathf.Min(n,5);
+        if(game.PadBounces!=pads || game.PassedObstacles!=obstacles || game.BonusScore!=bonus || game.Score!=1000+bonus
+            || packets!=definition.RequiredJumps+1 || game.JumpCount!=packets)
+            throw new Exception("CLI score/Applied/pad count mismatch on level "+level);
+        Debug.Log("SIM CLI PASS level "+level+" packets="+packets+" applied="+game.JumpCount+" pads="+pads+" score="+game.Score);
+        if(level<5) BeginLevel();
+        else { Debug.Log("SIMULATOR CHECKS PASSED / levels "+firstLevel+"..5 / controlled physics, real CLI UDP"); EditorApplication.update-=Tick; EditorApplication.Exit(0); }
     }
     private static void StopSender()
     {
         if(sender==null) return;
-        if(!sender.HasExited) { sender.Kill(); sender.WaitForExit(3000); }
+        if(!sender.HasExited) sender.Kill();
         sender.Dispose(); sender=null;
     }
 }
