@@ -20,7 +20,12 @@ Kombinasyon düzeni için mevcut kurulumda ardından `database/03_combo_course_s
 `BestScore` eski skor olarak korunur; yeni `NewCourseBestScore` ayrı tutulur.
 Yeni istemci `courseVersion: 2` gönderir. Eski sonuçlar sürüm 1 olarak kalır;
 son beş sonuç kuralı ve tamamlanmış bölüm ilerlemesi korunur.
-İlerleme yanıtında `bestScore` yeni parkur, `legacyBestScore` önceki parkurdur.
+Bonuslu puanlama için ardından `database/04_bonus_course_scores.sql` uygulanır.
+Yeni istemci `courseVersion: 3` gönderir; `BonusCourseBestScore` yalnız bu sürümü tutar.
+İlerleme yanıtında `bonusBestScore` sürüm 3, `bestScore` sürüm 2, `legacyBestScore`
+sürüm 1'dir. Eski istemcilerin alan anlamları korunur; bölüm kilitleri sürümler arasında
+korunur. Geçiş, önceki iki puan ve ilerleme alanlarını transaction içinde karşılaştırır.
+SQLCMD ile `-b` seçeneğini kullanın; eski geçişleri güncel geçişin ardından çalıştırmayın.
 `appsettings.json`, Windows kimlik doğrulamasıyla `localhost/RadarPlatformGameDb` kullanır.
 Başka sunucu için `ConnectionStrings__GameDatabase` ortam değişkeniyle geçersiz kılınabilir.
 Gerçek bağlantı şifrelerini kaynak dosyalarına yazmayın.

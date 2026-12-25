@@ -24,8 +24,8 @@ public sealed class CredentialsRequest
 // UserId istekten alinmaz. API onu giris anahtarindan bulur.
 public sealed class GameResultRequest
 {
-    // Eski istemciler 1 kalır; yeni kombinasyon parkuru açıkça 2 gönderir.
-    [Range(1, 2)]
+    // Eski istemciler 1/2 kalır; bonuslu puanlama açıkça sürüm 3 gönderir.
+    [Range(1, 3)]
     public int CourseVersion { get; init; } = 1;
     [Range(1, int.MaxValue)]
     public int LevelNumber { get; init; }
@@ -46,4 +46,4 @@ public sealed class GameResultRequest
 public sealed record GameResult(long Id, int LevelNumber, int Score, int DurationMs,
     string InputSource, bool Completed, DateTime CreatedAtUtc, int CourseVersion = 1);
 
-public sealed record LevelProgress(int LevelNumber, bool IsCompleted, DateTime UpdatedAtUtc, int BestScore, int LegacyBestScore = 0);
+public sealed record LevelProgress(int LevelNumber, bool IsCompleted, DateTime UpdatedAtUtc, int BestScore, int LegacyBestScore = 0, int BonusBestScore = 0);
