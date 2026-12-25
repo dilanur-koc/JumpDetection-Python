@@ -15,7 +15,7 @@ public static class NeonAudioChecks
     public static void Verify(NeonAudio sound)
     {
         Check(sound != null, "audio controller exists");
-        foreach (string name in new[] { "Jump", "Land", "Bounce", "Hit", "Finish", "Click", "Tick", "Go" })
+        foreach (string name in new[] { "Jump", "Land", "Bounce", "Hit", "Finish", "Click", "Tick", "Go", "Pass", "Combo" })
         {
             var clip = Resources.Load<AudioClip>("Audio/Effects/" + name);
             Check(clip != null && clip.samples > 0 && clip.channels == 1 && clip.length < 1.2f,
@@ -24,6 +24,7 @@ public static class NeonAudioChecks
         var effects = (AudioSource)typeof(NeonAudio).GetField("effects", Flags).GetValue(sound);
         var music = (AudioSource)typeof(NeonAudio).GetField("music", Flags).GetValue(sound);
         var tension = (AudioSource)typeof(NeonAudio).GetField("tension", Flags).GetValue(sound);
+        var accent = (AudioSource)typeof(NeonAudio).GetField("accent", Flags).GetValue(sound);
         float master = sound.MasterVolume, track = sound.MusicVolume, sfx = sound.EffectsVolume;
         bool muted = sound.Muted;
         try
@@ -33,7 +34,7 @@ public static class NeonAudioChecks
             Check(Mathf.Abs(effects.volume - .3f) < .001f, "master and effects gain combine");
             Check(Mathf.Abs(music.volume - .14f) < .001f, "music uses its independent level and menu gain");
             sound.SetMuted(true);
-            Check(effects.volume == 0 && music.volume == 0 && tension.volume == 0, "mute silences all sources");
+            Check(effects.volume == 0 && accent.volume==0 && music.volume == 0 && tension.volume == 0, "mute silences all sources");
             sound.SetMuted(false);
             Check(Mathf.Abs(effects.volume - .3f) < .001f, "unmute restores the previous gain");
             sound.SetVolumes(-1, 2, 2);
@@ -64,6 +65,13 @@ public static class NeonAudioChecks
             for (int i=0;i<400;i++) sound.SetMusicContext(false, 1);
             Check(sound.TensionLevel < .001f, "lobby and first-event wait fade tension out");
             sound.ResetRun();
+            Check(NeonAudio.PassPitch(1)==1 && NeonAudio.PassPitch(5)==NeonAudio.PassPitch(9)
+                && NeonAudio.PassPitch(3)>NeonAudio.PassPitch(2),"pass pitch rises and caps at x5");
+            sound.PlayPass(1); sound.PlayCombo(); sound.PlayJump(); sound.PlayPass(5);
+            var voices=(AudioSource[])typeof(NeonAudio).GetField("voices",Flags).GetValue(sound);
+            Check(voices.Length==2 && music.pitch==1 && tension.pitch==1,"effect spam is limited to two voices without retuning music");
+            sound.SetMuted(true); Check(accent.volume==0 && effects.volume==0,"mute covers both effect voices");
+            sound.SetMuted(false); sound.ResetRun();
             Check(sound.TensionLevel == 0 && tension.volume == 0, "retry clears tension immediately");
         }
         finally { sound.ResetRun(); sound.SetVolumes(master, track, sfx); sound.SetMuted(muted); }

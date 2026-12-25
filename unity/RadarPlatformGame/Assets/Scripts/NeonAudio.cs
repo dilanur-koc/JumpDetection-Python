@@ -5,8 +5,11 @@ using UnityEngine;
 public sealed class NeonAudio : MonoBehaviour
 {
     private const string Key = "NeonLink.Audio.";
-    private AudioSource effects, music, tension;
-    private AudioClip jump, land, bounce, hit, finish, click, tick, go;
+    private AudioSource effects, accent, music, tension;
+    private AudioSource[] voices;
+    private readonly float[] voiceUntil=new float[2];
+    private readonly int[] voicePriority=new int[2];
+    private AudioClip jump, land, bounce, hit, finish, click, tick, go, pass, combo;
     private bool wasGrounded = true, countdownActive;
     private int previousTick;
     private float musicIntensity = .7f;
@@ -23,9 +26,11 @@ public sealed class NeonAudio : MonoBehaviour
         // Kodla kurulan kamera başlangıçta AudioListener içermeyebilir.
         if (FindAnyObjectByType<AudioListener>() == null) camera.gameObject.AddComponent<AudioListener>();
         effects = gameObject.AddComponent<AudioSource>();
+        accent = gameObject.AddComponent<AudioSource>();
+        voices=new[]{effects,accent};
         music = gameObject.AddComponent<AudioSource>();
         tension = gameObject.AddComponent<AudioSource>();
-        foreach (var source in new[] { effects, music, tension })
+        foreach (var source in new[] { effects, accent, music, tension })
         {
             source.playOnAwake = false;
             source.spatialBlend = 0; // Kare ilerledikçe ses uzaklaşmaz.
@@ -35,6 +40,7 @@ public sealed class NeonAudio : MonoBehaviour
         tension.priority = 100; tension.loop = true;
         jump = Load("Jump"); land = Load("Land"); bounce = Load("Bounce"); hit = Load("Hit");
         finish = Load("Finish"); click = Load("Click"); tick = Load("Tick"); go = Load("Go");
+        pass=Load("Pass"); combo=Load("Combo");
         MasterVolume = ReadVolume("Master", .75f);
         MusicVolume = ReadVolume("Music", .4f);
         EffectsVolume = ReadVolume("Effects", .7f);
@@ -64,10 +70,26 @@ public sealed class NeonAudio : MonoBehaviour
     }
     private static AudioClip Load(string name) => Resources.Load<AudioClip>("Audio/Effects/" + name);
     private void Play(AudioClip clip, float gain = 1)
+        => PlayEffect(clip,gain,1,3);
+    private void PlayEffect(AudioClip clip,float gain,float pitch,int priority)
     {
-        if (effects != null && clip != null && !Muted && MasterVolume > 0 && EffectsVolume > 0)
-            effects.PlayOneShot(clip, gain);
+        if(voices==null || clip==null || Muted || MasterVolume<=0 || EffectsVolume<=0) return;
+        int slot=-1;
+        for(int i=0;i<voices.Length;i++)
+            if(Time.unscaledTime>=voiceUntil[i]) { slot=i; break; }
+        if(slot<0)
+        {
+            slot=voicePriority[0]<=voicePriority[1] ? 0 : 1;
+            if(voicePriority[slot]>priority) return;
+        }
+        // İki ses yuvası sınırı: müzik pitch'i ve diğer yuvada çalan zıplama etkilenmez.
+        var voice=voices[slot]; voice.Stop(); voice.pitch=pitch;
+        voiceUntil[slot]=Time.unscaledTime+clip.length/pitch; voicePriority[slot]=priority;
+        voice.PlayOneShot(clip,gain);
     }
+    public static float PassPitch(int multiplier) => 1+.075f*(Mathf.Clamp(multiplier,1,5)-1);
+    public void PlayPass(int multiplier) => PlayEffect(pass,.45f,PassPitch(multiplier),1);
+    public void PlayCombo() => PlayEffect(combo,.5f,1,2);
     public void PlayJump() => Play(jump);
     public void PlayBounce() => Play(bounce);
     public void PlayClick() => Play(click, .65f);
@@ -78,7 +100,12 @@ public sealed class NeonAudio : MonoBehaviour
         if (grounded && !wasGrounded) Play(land, .7f);
         wasGrounded = grounded;
     }
-    public void ResetRun() { wasGrounded = true; countdownActive = false; previousTick = 0; TensionLevel = 0; ApplyVolumes(); }
+    private void StopEffects()
+    {
+        if(voices==null) return;
+        for(int i=0;i<voices.Length;i++) { voices[i].Stop(); voiceUntil[i]=0; voicePriority[i]=0; }
+    }
+    public void ResetRun() { StopEffects(); wasGrounded = true; countdownActive = false; previousTick = 0; TensionLevel = 0; ApplyVolumes(); }
     public void EndRun(bool completed) { countdownActive = false; TensionLevel = 0; ApplyVolumes(); Play(completed ? finish : hit); }
     public void ObserveCountdown(float remaining, bool active)
     {
@@ -103,12 +130,13 @@ public sealed class NeonAudio : MonoBehaviour
     public void SetMuted(bool muted)
     {
         Muted = muted; PlayerPrefs.SetInt(Key + "Muted", muted ? 1 : 0);
-        if (muted && effects != null) effects.Stop();
+        if (muted) StopEffects();
         ApplyVolumes();
     }
     private void ApplyVolumes()
     {
         if (effects != null) effects.volume = Muted ? 0 : MasterVolume * EffectsVolume;
+        if (accent != null) accent.volume = Muted ? 0 : MasterVolume * EffectsVolume;
         float level = MasterVolume * MusicVolume * musicIntensity;
         if (music != null) music.volume = Muted ? 0 : level * (1 - (HasTensionLayer ? .14f * TensionLevel : 0));
         if (tension != null) tension.volume = Muted ? 0 : level * .85f * TensionLevel;

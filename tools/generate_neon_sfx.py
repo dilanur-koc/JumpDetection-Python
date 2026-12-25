@@ -45,6 +45,8 @@ def main():
         "Click": effect("click", .075, 940, 660, .03),
         "Tick": effect("tick", .09, 660, 660),
         "Go": effect("go", .28, 660, 1320, notes=[659.25, 987.77, 1318.51]),
+        "Pass": effect("pass", .14, 1047, 1568),
+        "Combo": effect("combo", .38, 660, 1320, notes=[659.25, 783.99, 987.77, 1318.51]),
     }
     for name, data in sounds.items():
         write(DEST / (name + ".wav"), data)
