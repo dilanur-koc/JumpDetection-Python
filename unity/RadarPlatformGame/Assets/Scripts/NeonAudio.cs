@@ -5,7 +5,7 @@ using UnityEngine;
 public sealed class NeonAudio : MonoBehaviour
 {
     private const string Key = "NeonLink.Audio.";
-    private AudioSource effects, accent, music, tension;
+    private AudioSource effects, accent, music, tension, menuMusic;
     private AudioSource[] voices;
     private readonly float[] voiceUntil=new float[2];
     private readonly int[] voicePriority=new int[2];
@@ -13,12 +13,14 @@ public sealed class NeonAudio : MonoBehaviour
     private bool wasGrounded = true, countdownActive;
     private int previousTick;
     private float musicIntensity = .7f;
+    private float menuMix=1;
     public float MasterVolume { get; private set; }
     public float MusicVolume { get; private set; }
     public float EffectsVolume { get; private set; }
     public bool Muted { get; private set; }
     public bool HasMusic => music != null && music.clip != null;
     public bool HasTensionLayer => tension != null && tension.clip != null;
+    public bool HasMenuMusic => menuMusic!=null && menuMusic.clip!=null;
     public float TensionLevel { get; private set; }
 
     public void Initialize(Camera camera, AudioClip soundtrack)
@@ -30,7 +32,8 @@ public sealed class NeonAudio : MonoBehaviour
         voices=new[]{effects,accent};
         music = gameObject.AddComponent<AudioSource>();
         tension = gameObject.AddComponent<AudioSource>();
-        foreach (var source in new[] { effects, accent, music, tension })
+        menuMusic = gameObject.AddComponent<AudioSource>();
+        foreach (var source in new[] { effects, accent, music, tension, menuMusic })
         {
             source.playOnAwake = false;
             source.spatialBlend = 0; // Kare ilerledikçe ses uzaklaşmaz.
@@ -38,6 +41,9 @@ public sealed class NeonAudio : MonoBehaviour
         }
         effects.priority = 64; music.priority = 128; music.loop = true;
         tension.priority = 100; tension.loop = true;
+        menuMusic.priority=128; menuMusic.loop=true;
+        menuMusic.clip=Resources.Load<AudioClip>("Audio/Music/NeonMenu");
+        if(!HasMenuMusic) menuMix=0;
         jump = Load("Jump"); land = Load("Land"); bounce = Load("Bounce"); hit = Load("Hit");
         finish = Load("Finish"); click = Load("Click"); tick = Load("Tick"); go = Load("Go");
         pass=Load("Pass"); combo=Load("Combo");
@@ -54,12 +60,13 @@ public sealed class NeonAudio : MonoBehaviour
             && companion.samples == music.clip.samples && companion.frequency == music.clip.frequency)
             tension.clip = companion;
         ApplyVolumes();
-        if (HasMusic)
+        if (HasMusic || HasMenuMusic)
         {
             // Aynı DSP anında başlayıp sessizken de ilerlerler; ritim hızlanmaz.
             double start = AudioSettings.dspTime + .1;
-            music.PlayScheduled(start);
+            if(HasMusic) music.PlayScheduled(start);
             if (HasTensionLayer) tension.PlayScheduled(start);
+            if(HasMenuMusic) menuMusic.PlayScheduled(start);
         }
     }
 
@@ -138,8 +145,10 @@ public sealed class NeonAudio : MonoBehaviour
         if (effects != null) effects.volume = Muted ? 0 : MasterVolume * EffectsVolume;
         if (accent != null) accent.volume = Muted ? 0 : MasterVolume * EffectsVolume;
         float level = MasterVolume * MusicVolume * musicIntensity;
-        if (music != null) music.volume = Muted ? 0 : level * (1 - (HasTensionLayer ? .14f * TensionLevel : 0));
-        if (tension != null) tension.volume = Muted ? 0 : level * .85f * TensionLevel;
+        // Oyun karışımı/seviyesi aynıdır; menüye geçerken yalnız iki parça çapraz solar.
+        if (music != null) music.volume = Muted ? 0 : level * (1-menuMix) * (1 - (HasTensionLayer ? .14f * TensionLevel : 0));
+        if (tension != null) tension.volume = Muted ? 0 : level * (1-menuMix) * .85f * TensionLevel;
+        if(menuMusic!=null) menuMusic.volume=Muted ? 0 : MasterVolume*MusicVolume*.7f*menuMix;
     }
     // Engelin yatay uzaklığı hızla zamana çevrilir: tüm bölümlerde aynı uyarı süresi.
     public static float ThreatAt(float secondsToHazard)
@@ -147,8 +156,9 @@ public sealed class NeonAudio : MonoBehaviour
         if (float.IsNaN(secondsToHazard)) return 0;
         return Mathf.SmoothStep(0, 1, Mathf.InverseLerp(2.4f, .25f, secondsToHazard));
     }
-    public void SetMusicContext(bool playing, float threat = 0)
+    public void SetMusicContext(bool playing, float threat = 0, bool inRun = true)
     {
+        menuMix=Mathf.MoveTowards(menuMix,HasMenuMusic && !inRun ? 1 : 0,Time.unscaledDeltaTime*3);
         musicIntensity = Mathf.MoveTowards(musicIntensity, playing ? 1 : .7f, Time.unscaledDeltaTime * .6f);
         float target = playing ? Mathf.Clamp01(threat) : 0;
         float rate = target > TensionLevel ? 7 : 2.5f;

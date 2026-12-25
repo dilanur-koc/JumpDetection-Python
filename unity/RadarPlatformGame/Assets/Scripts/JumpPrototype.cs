@@ -497,7 +497,7 @@ public class JumpPrototype : MonoBehaviour
         if (player == null || gameCamera == null) return;
         sound?.ObserveCountdown(Countdown, roundStarted && running);
         bool musicActive = roundStarted && running && !waitingForInput && Countdown <= 0;
-        sound?.SetMusicContext(musicActive, musicActive ? MusicThreat() : 0);
+        sound?.SetMusicContext(musicActive, musicActive ? MusicThreat() : 0,roundStarted);
         Vector3 position = gameCamera.transform.position-previousShake;
         // transform.position, Rigidbody2D'nin görüntü kareleri arasındaki yumuşatılmış konumudur.
         // Kamerayı doğrudan fizik adımlarına bağlamak görüntüde küçük sıçramalar oluşturabilir.

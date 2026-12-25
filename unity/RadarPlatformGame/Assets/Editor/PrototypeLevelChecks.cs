@@ -117,8 +117,8 @@ public static class PrototypeLevelChecks
                     "no trail component accumulates between levels");
                 CheckHazardRules();
                 Check(UnityEngine.Object.FindObjectsByType<NeonAudio>().Length == 1
-                    && game.GetComponents<AudioSource>().Length == 4,
-                    "level changes keep one audio controller and four sources (two effects voices)");
+                    && game.GetComponents<AudioSource>().Length == 5,
+                    "level changes keep one audio controller and five sources (two effects voices)");
                 CheckCollisionAndRetry();
                 // Yalnız bellekte yanıt veren sahte uç: gerçek API/SQL hesabına yazılmaz.
                 fakeApi = new HttpListener();

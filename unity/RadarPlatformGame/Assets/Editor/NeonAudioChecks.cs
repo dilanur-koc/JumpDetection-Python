@@ -25,6 +25,7 @@ public static class NeonAudioChecks
         var music = (AudioSource)typeof(NeonAudio).GetField("music", Flags).GetValue(sound);
         var tension = (AudioSource)typeof(NeonAudio).GetField("tension", Flags).GetValue(sound);
         var accent = (AudioSource)typeof(NeonAudio).GetField("accent", Flags).GetValue(sound);
+        var menuMusic = (AudioSource)typeof(NeonAudio).GetField("menuMusic", Flags).GetValue(sound);
         float master = sound.MasterVolume, track = sound.MusicVolume, sfx = sound.EffectsVolume;
         bool muted = sound.Muted;
         try
@@ -32,9 +33,10 @@ public static class NeonAudioChecks
             sound.SetMuted(false);
             sound.SetVolumes(.5f, .4f, .6f);
             Check(Mathf.Abs(effects.volume - .3f) < .001f, "master and effects gain combine");
-            Check(Mathf.Abs(music.volume - .14f) < .001f, "music uses its independent level and menu gain");
+            Check(sound.HasMenuMusic && Mathf.Abs(menuMusic.volume-.14f)<.001f && music.volume==0,
+                  "dedicated menu track uses music settings while the game loop stays silent");
             sound.SetMuted(true);
-            Check(effects.volume == 0 && accent.volume==0 && music.volume == 0 && tension.volume == 0, "mute silences all sources");
+            Check(effects.volume == 0 && accent.volume==0 && music.volume == 0 && tension.volume == 0 && menuMusic.volume==0, "mute silences all sources");
             sound.SetMuted(false);
             Check(Mathf.Abs(effects.volume - .3f) < .001f, "unmute restores the previous gain");
             sound.SetVolumes(-1, 2, 2);
@@ -58,6 +60,7 @@ public static class NeonAudioChecks
             sound.SetVolumes(.5f, .4f, .6f);
             for (int i=0;i<80;i++) sound.SetMusicContext(true, 1);
             Check(sound.TensionLevel > .5f && tension.volume > 0, "active danger fades the tension layer in");
+            Check(menuMusic.volume==0,"gameplay crossfade completely releases the menu track");
             Check(music.pitch == 1 && tension.pitch == 1, "danger preserves the original tempo and pitch");
             sound.SetMuted(true);
             Check(tension.volume == 0, "mute also silences active danger");
@@ -73,6 +76,11 @@ public static class NeonAudioChecks
             sound.SetMuted(true); Check(accent.volume==0 && effects.volume==0,"mute covers both effect voices");
             sound.SetMuted(false); sound.ResetRun();
             Check(sound.TensionLevel == 0 && tension.volume == 0, "retry clears tension immediately");
+            for(int i=0;i<100;i++) sound.SetMusicContext(true,0,true);
+            Check(Mathf.Abs(music.volume-.2f)<.001f,"active gameplay music retains the original master x music level");
+            for(int i=0;i<100;i++) sound.SetMusicContext(false,0,false);
+            Check(music.volume==0 && menuMusic.volume>0 && menuMusic.loop && menuMusic.clip.channels==2,
+                "returning to the menu restores its own stereo loop");
         }
         finally { sound.ResetRun(); sound.SetVolumes(master, track, sfx); sound.SetMuted(muted); }
     }
