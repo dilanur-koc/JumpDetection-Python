@@ -28,9 +28,11 @@ public static class ObstaclePassChecks
         int before=tracker.Bonus; tracker.Observe(At(23),true,notice);
         Check(tracker.Bonus==before && events==2,"bounce pad has no pass or combo points");
         tracker.Observe(At(52),true,notice); tracker.Observe(At(52),true,notice);
-        Check(events==5 && comboEvents==3 && tracker.Bonus==3000,"every hazard/combo is awarded exactly once");
+        Check(events==5 && comboEvents==2 && tracker.Bonus==2500,"extended final combo waits for its exit roofs");
+        tracker.Observe(At(80),true,notice); tracker.Observe(At(80),true,notice);
+        Check(events==7 && comboEvents==3 && tracker.Bonus==4000,"every hazard/combo is awarded exactly once");
         Check(tracker.Multiplier==5 && game.JumpCount==applied,"multiplier caps at five without changing Applied");
-        Check(tracker.LoseStreak()==5 && tracker.Multiplier==0 && tracker.Bonus==3000,"collision resets multiplier and retains earned bonus");
+        Check(tracker.LoseStreak()==5 && tracker.Multiplier==0 && tracker.Bonus==4000,"collision resets multiplier and retains earned bonus");
         tracker.Reset();
         Check(tracker.Bonus==0 && tracker.PassedCount==0 && tracker.ComboCount==0 && tracker.Multiplier==0,"retry resets all scoring state");
         tracker.Observe(At(6.2f),true,notice); Check(tracker.Bonus==100,"retry permits a fresh first crossing");

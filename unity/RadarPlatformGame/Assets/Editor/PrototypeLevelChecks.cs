@@ -35,11 +35,11 @@ public static class PrototypeLevelChecks
 #pragma warning restore 0649
     private static string Output => Path.Combine(Application.temporaryCachePath, "NeonLevelChecks");
     private static readonly float[][] Takeoffs = {
-        new[]{3.3f,11.8f,28.4f,40.3f,48.3f},
-        new[]{9.4f,17.4f,26.4f,34.9f,46.5f,55.2f},
-        new[]{7.2f,15.5f,27.3f,37.8f,52.4f,60.4f},
-        new[]{.4f,17.5f,27.5f,46.8f,55.3f,63.3f,71.3f},
-        new[]{.6f,8.6f,16.6f,24.4f,36.2f,43.6f,63.1f,83.6f,91.6f}
+        new[]{3.3f,11.8f,28.4f,40.3f,48.3f,54.4f,60.9f},
+        new[]{9.4f,17.4f,26.4f,34.9f,46.5f,55.2f,68.4f,74.9f},
+        new[]{7.2f,15.5f,27.3f,37.8f,52.4f,60.4f,68.4f,74.9f},
+        new[]{.4f,17.5f,27.5f,46.8f,55.3f,63.3f,71.3f,82.4f,88.9f},
+        new[]{.6f,8.6f,16.6f,24.4f,36.2f,43.6f,63.1f,83.6f,91.6f,100.4f,106.9f}
     };
     private static object Get(object target, string name) => target.GetType().GetField(name, Flags).GetValue(target);
     private static void Set(object target, string name, object value) => target.GetType().GetField(name, Flags).SetValue(target, value);
@@ -384,7 +384,7 @@ public static class PrototypeLevelChecks
             Check(near>.95f,"audio tension rises before the first spike");
             Check(At(6.2f)<near,"passed spike releases audio tension");
             Check(At(19.9f)==0,"automatic pad alone does not trigger danger music");
-            Check(At(60)==0,"hazards behind the player do not sustain tension");
+            Check(At(PrototypeLevels.Get(1).FinishX+4)==0,"hazards behind the player do not sustain tension");
         }
         finally { body.position=position; body.linearVelocity=velocity; Physics2D.SyncTransforms(); }
     }

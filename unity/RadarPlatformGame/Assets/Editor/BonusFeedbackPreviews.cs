@@ -12,6 +12,7 @@ public static class BonusFeedbackPreviews
     private static JumpPrototype game;
     private static int frame,shot,phase;
     private static string path;
+    private static bool exitOnly;
     private static readonly string[] Names={"pass-100","pass-x3-trail","combo-clear","combo-lost","bounce"};
     private static string Output=>Path.Combine(Application.temporaryCachePath,"NeonBonusPreviews");
     private static object Get(object target,string name)=>target.GetType().GetField(name,Flags).GetValue(target);
@@ -24,8 +25,9 @@ public static class BonusFeedbackPreviews
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
         new GameObject("Bonus feedback previews").AddComponent<JumpPrototype>();
         typeof(PrototypeLevelChecks).GetMethod("SetViewSize",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,new object[]{1280,720});
-        shot=phase=0; EditorApplication.update+=Tick; EditorApplication.isPlaying=true;
+        shot=phase=0; exitOnly=false; EditorApplication.update+=Tick; EditorApplication.isPlaying=true;
     }
+    public static void RunExitRoofs() { Run(); exitOnly=true; }
     private static void Tick()
     {
         try
@@ -48,13 +50,14 @@ public static class BonusFeedbackPreviews
                 var body=(Rigidbody2D)Get(game,"player"); body.simulated=false;
                 body.interpolation=RigidbodyInterpolation2D.None; body.position=new Vector2(6.2f,-1.59f); body.transform.position=body.position;
                 var camera=(Camera)Get(game,"gameCamera"); camera.transform.position=new Vector3(8,0,-10); camera.orthographicSize=5.2f;
+                if(exitOnly) { body.position=new Vector2(63.8f,-.79f); body.transform.position=body.position; camera.transform.position=new Vector3(64,0,-10); }
                 var stage=(NeonStage)Get(game,"stage");
                 var feedback=(NeonRunFeedback)Get(game,"feedback");
                 var tracker=(ObstaclePassTracker)Get(game,"passes");
                 var announce=(Action<ObstaclePassTracker.Notice>)Get(game,"passNotice");
                 feedback.Reset();
                 Bounds At(float x)=>new Bounds(new Vector3(x,-1.6f,0),new Vector3(.8f,.8f,0));
-                if(shot==0) tracker.Observe(At(6.2f),true,announce);
+                if(shot==0 && !exitOnly) tracker.Observe(At(6.2f),true,announce);
                 if(shot==1)
                 {
                     tracker.Observe(At(31),true,announce); feedback.Reset(); stage.ResetEffects();
@@ -67,13 +70,13 @@ public static class BonusFeedbackPreviews
                 { tracker.Observe(At(15),true,announce); feedback.Reset(); feedback.Hit(tracker.LoseStreak()); stage.SetStreak(0); game.Sound.EndRun(false); }
                 if(shot==4) { stage.EmitBounce(body.position); game.Sound.PlayBounce(); }
                 game.SetWorldVisible(true);
-                path=Path.Combine(Output,Names[shot]+".png");
+                path=Path.Combine(Output,(exitOnly ? "exit-roofs" : Names[shot])+".png");
                 ScreenCapture.CaptureScreenshot(path); frame=Time.frameCount; phase=1;
             }
             else if(phase==1 && Time.frameCount>frame+2 && File.Exists(path))
             {
                 Debug.Log("BONUS PREVIEW: "+path); shot++;
-                if(shot==Names.Length)
+                if(shot==(exitOnly ? 1 : Names.Length))
                 { Debug.Log("BONUS PREVIEWS COMPLETE"); EditorApplication.update-=Tick; EditorApplication.Exit(0); return; }
                 game.ReturnToLobby(); frame=Time.frameCount; phase=0;
             }
