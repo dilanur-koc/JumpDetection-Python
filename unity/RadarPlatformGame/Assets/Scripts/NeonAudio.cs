@@ -88,8 +88,8 @@ public sealed class NeonAudio : MonoBehaviour
         voice.PlayOneShot(clip,gain);
     }
     public static float PassPitch(int multiplier) => 1+.075f*(Mathf.Clamp(multiplier,1,5)-1);
-    public void PlayPass(int multiplier) => PlayEffect(pass,.45f,PassPitch(multiplier),1);
-    public void PlayCombo() => PlayEffect(combo,.5f,1,2);
+    public void PlayPass(int multiplier) => PlayEffect(pass,.8f,PassPitch(multiplier),1);
+    public void PlayCombo() => PlayEffect(combo,.7f,1,2);
     public void PlayJump() => Play(jump);
     public void PlayBounce() => Play(bounce);
     public void PlayClick() => Play(click, .65f);
