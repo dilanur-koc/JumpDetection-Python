@@ -6,9 +6,10 @@ ve Unity'ye zıplama isteği gönderir. LD2450 radar girdisi de deneysel demo ol
 
 ![Neon şehir, saydam zemin ve zıplama efekti](docs/screenshots/neon-jump.png)
 
-**Güncel sürüm — 17 Aralık 2026:** CAMERA ve deneysel RADAR DEMO girdisi,
+**Güncel sürüm:** CAMERA ve deneysel RADAR DEMO girdisi,
 giderek zorlaşan beş bölüm, saydam zemin, neon kıvılcımları, oyun ses efektleri
-ve engellere yaklaşırken yoğunlaşan 115 BPM synthwave müzik.
+ve engellere yaklaşırken yoğunlaşan 115 BPM synthwave müzik; engel geçiş bonusları,
+x5'e kadar çarpan ve COMBO CLEAR geri bildirimi.
 
 [Sunum rehberi ve hız/ivme açıklamaları](docs/2026-11-25-demo-guide.md) ·
 [Unity kurulumu](unity/README.md) ·
@@ -48,7 +49,7 @@ Kurulumu uygulamaları açmadan kontrol etmek için `python tools/project_launch
 - Her bölümde üç kısa engel kombinasyonu; çatı geçişleri, çöken köprüler ve ped zincirleri.
 - Mor piksel şehir, aynı temada giriş ekranı, saydam zemin ve neon engeller.
 - Zıplamada kıvılcım ve ışık halkası, inişte daha hafif bir efekt.
-- Gerçek oyun olaylarına bağlı sekiz ses efekti, döngüde synthwave müzik ve dinamik gerilim eşliği.
+- Gerçek oyun olaylarına bağlı on ses efekti, döngüde synthwave müzik ve dinamik gerilim eşliği.
 - Ayrı ana ses, müzik ve efekt seviyeleri; kaydedilen ses ayarları ve sessize alma.
 - ASP.NET Core / SQL Server ile hesaplar ve desteklenen kaynaklar için kayıtlı sonuçlar.
 
@@ -127,7 +128,11 @@ Unity → HTTP localhost:5269 → Hesap API'si → SQL Server
 API hesap işlemlerini ve desteklenen tur sonuçlarını taşır; zıplama isteği UDP ile gider.
 Giriş yapılan hesapta kamera dahil dört kaynağın sonuçları API'ye kaydedilir.
 Misafir modunda ilerleme ve en iyi skor yalnız oturum belleğinde tutulur.
-Yeni parkurun skoru **NEW COURSE BEST**, önceki düzenin skoru **LEGACY BEST** olarak ayrı gösterilir.
+Bonuslu sürüm 3 skoru **BONUS COURSE BEST**, önceki kombinasyon parkuru **COURSE 2 BEST**,
+ilk düzen **LEGACY BEST** olarak ayrı gösterilir. Yeni skor `yol puanı + bonus`tur:
+ilk engel +100, devam eden seri x2–x5; tamamlanan her kombinasyon ayrıca +500 verir.
+Pedler puan vermez. Gap/çöken köprü ödülleri güvenli inişte verilir. Çarpışma seriyi,
+RETRY bütün bonusu sıfırlar. Eski skorlar ve açılmış bölümler korunur.
 İnişten sonra ek bekleme yoktur; kare yere iner inmez yeni zıplama uygulanabilir. Ped sıçramaları ayrı sayılır.
 Görüntü dosyası Unity'ye gönderilmez; yalnız zaman ve sıra bilgili olay iletilir.
 
@@ -159,7 +164,8 @@ Aşağıdaki yollar mevcut çalışma klasörünü örnekler; başka konuma klon
 SQL Server hizmeti açık olsun. İlk kurulumda
 [veritabanı şemasını](backend/database/01_create_database.sql) SSMS'te çalıştırın.
 Veritabanı zaten varsa yeniden oluşturmayın; [API kurulumundaki](backend/README.md)
-`02_world_map.sql` ve ardından `03_combo_course_scores.sql` geçişlerini uygulayın.
+`02_world_map.sql`, `03_combo_course_scores.sql` ve `04_bonus_course_scores.sql`
+geçişlerini bu sırayla uygulayın. Güncel API için son geçiş de gereklidir.
 Misafir oturumu hesap API'si ve SQL gerektirmez; sonuçları yalnız oturum boyunca saklanır.
 Hesapla oynamak için ayrı PowerShell'de:
 
@@ -227,6 +233,8 @@ Unity dosyaları `unity/RadarPlatformGame/Assets/` altındadır.
 | Ses çalma, müzik/gerilim karışımı ve ses seviyeleri | [NeonAudio.cs](unity/RadarPlatformGame/Assets/Scripts/NeonAudio.cs); engel yaklaşımı `JumpPrototype.MusicThreat`, ayarlar `PrototypeInterface.DrawSettings` |
 | Özgün müzik ve efekt dosyalarını üretme | [generate_neon_music.py](tools/generate_neon_music.py) (NumPy), [generate_neon_sfx.py](tools/generate_neon_sfx.py) (Python standart kütüphanesi) |
 | Unity ses kontrolleri | [NeonAudioChecks.cs](unity/RadarPlatformGame/Assets/Editor/NeonAudioChecks.cs), [PrototypeLevelChecks.cs](unity/RadarPlatformGame/Assets/Editor/PrototypeLevelChecks.cs) |
+| Tek engel geçişi, çarpan ve kombinasyon bonusu | [ObstaclePassTracker.cs](unity/RadarPlatformGame/Assets/Scripts/ObstaclePassTracker.cs) |
+| Havuzlu puan yazıları, COMBO CLEAR/LOST ve ekran geri bildirimi | [NeonRunFeedback.cs](unity/RadarPlatformGame/Assets/Scripts/NeonRunFeedback.cs) |
 | Kameradan görüntü ve vücut noktalarını alma | [jump_detection/app.py](jump_detection/app.py) |
 | Kalibrasyon ve hareket kararı | [jump_detection/game_detector.py](jump_detection/game_detector.py) |
 | UDP olay gönderimi | [game_bridge/__init__.py](game_bridge/__init__.py) |
@@ -269,6 +277,7 @@ dotnet build backend/RadarPlatformGame.Api/RadarPlatformGame.Api.csproj
 ## Belgeler ve görsel kaynak
 
 - [Ses efektleri, dinamik gerilim ve Suno müziği kurulumu](docs/audio-setup.md)
+- [Engel bonusları, sürüm 3 skorları ve efekt doğrulaması](docs/obstacle-bonus-feedback.md)
 - [Beş bölüm — yoğunluk, önce/sonra ve fizik doğrulaması](docs/2026-12-02-dense-courses.md)
 - [Kombinasyon davranışlarının tarihli kaydı](docs/2026-12-02-combo-course.md)
 - [25 Kasım sunum rehberi](docs/2026-11-25-demo-guide.md)

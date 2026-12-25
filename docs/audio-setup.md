@@ -1,6 +1,7 @@
 # NEON / LINK ses sistemi
 
-`NeonAudio.cs`, üç ayrı 2D AudioSource ile müzik, gerilim katmanı ve efektleri çalar. Zıplama yalnız
+`NeonAudio.cs`, dört ayrı 2D AudioSource kullanır: müzik, gerilim ve en fazla iki
+eşzamanlı efekt sesi. Zıplama yalnız
 fizikte uygulanınca ses çıkarır; ham kamera/radar paketinin gelmesi ses üretmez.
 İniş, ped sıçraması, başarısız tur, bölüm bitişi, menü tıklaması ve geri sayımın
 ayrı efektleri vardır. Ses kaynakları tur/bölüm değişiminde tekrar oluşturulmaz.
@@ -42,7 +43,10 @@ müzikal düzenleme yapmaz. Henüz müzik eklenmediyse efektler tek başına ça
 
 ## Efektler ve kaynaklar
 
-`Assets/Resources/Audio/Effects/`: Jump, Land, Bounce, Hit, Finish, Click, Tick, Go.
+`Assets/Resources/Audio/Effects/`: Jump, Land, Bounce, Hit, Finish, Click, Tick, Go, Pass, Combo.
+Pass perdesi geçiş çarpanıyla artar; Combo ayrı kısa arpejdir. Aynı ses yuvası
+farklı pitch ile yeniden kullanılırken diğer efektin veya müziğin perdesi değişmez.
+[Bonuslu puanlama, efektler ve güncel kontroller](obstacle-bonus-feedback.md).
 Efektler bu proje için `tools/generate_neon_sfx.py` ile sentezlendi; dış ses kaydı,
 ses paketi veya üçüncü taraf müzik içermez. Mono, 44.1 kHz, 16-bit PCM WAV dosyalarıdır.
 Uçlarda yumuşak ses zarfı ve tepe sınırlaması kullanılır. Yeniden üretmek için:

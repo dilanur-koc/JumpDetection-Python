@@ -41,7 +41,9 @@ Tablodaki zorunlu sayılar başlangıç hareketini ve otomatik pedleri içermez.
 İnişten sonra ek bekleme yoktur; ilk zemin temasında yeni zıplama uygulanabilir.
 Pedden sonraki ilk oyuncu zıplaması da bekletilmez; pedler tur başlamadan çalışmaz.
 Hesapla oynarken kamera dahil dört kaynağın sonuçları gerçek bölüm numarasıyla kaydedilir.
-Misafir sonuçları oturumluk kalır. LEGACY BEST ve NEW COURSE BEST ayrı tutulur.
+Misafir sonuçları oturumluk kalır. LEGACY BEST, COURSE 2 BEST ve BONUS COURSE BEST ayrı tutulur.
+Sürüm 3 puanı yol+bonus içerir; engel +100 ve x5'e kadar seri, kombinasyon +500 verir.
+Pedler puansızdır. Bonus HUD'da gösterilir; RETRY bonusu, geçişleri ve efektleri sıfırlar.
 Ayrıntılar: [güncel yoğun parkurlar ve doğrulama](../docs/2026-12-02-dense-courses.md).
 
 ## Dosyalar
