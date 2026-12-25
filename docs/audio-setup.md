@@ -1,6 +1,6 @@
 # NEON / LINK ses sistemi
 
-`NeonAudio.cs`, dört ayrı 2D AudioSource kullanır: müzik, gerilim ve en fazla iki
+`NeonAudio.cs`, beş ayrı 2D AudioSource kullanır: menü müziği, oyun müziği, gerilim ve en fazla iki
 eşzamanlı efekt sesi. Zıplama yalnız
 fizikte uygulanınca ses çıkarır; ham kamera/radar paketinin gelmesi ses üretmez.
 İniş, ped sıçraması, başarısız tur, bölüm bitişi, menü tıklaması ve geri sayımın
@@ -10,6 +10,11 @@ ayrı efektleri vardır. Ses kaynakları tur/bölüm değişiminde tekrar oluşt
 Davul, synth bas, akorlar ve stereo arpejlerden oluşur; söz veya dış kayıt içermez.
 Suno parçan hazır olduğunda aynı dosyayı değiştirebilirsin. Yeniden üretmek için
 NumPy kurulu proje ortamında `python tools/generate_neon_music.py` çalıştırılır.
+
+`NeonMenu.wav`, Sound ile bu proje için üretilen ayrı 20 saniyelik giriş/harita
+müziğidir. Tur açılıp geri sayım başlayınca yaklaşık 0,33 saniyede oyun müziğine
+çapraz geçiş yapılır; menüye dönünce geri gelir. İki müzik de MUSIC/MUTE ayarına uyar.
+Oyun içi eski müzik/gerilim dosyaları ve aktif tur kazancı değiştirilmedi.
 
 `NeonTension.wav` aynı tempo, akor ve döngü saatinde ilerleyen ayrı bir katmandır.
 Engelin yatay uzaklığı mevcut koşu hızına bölünür; yaklaşık 2,4 saniye kala katman
@@ -47,13 +52,19 @@ müzikal düzenleme yapmaz. Henüz müzik eklenmediyse efektler tek başına ça
 Pass perdesi geçiş çarpanıyla artar; Combo ayrı kısa arpejdir. Aynı ses yuvası
 farklı pitch ile yeniden kullanılırken diğer efektin veya müziğin perdesi değişmez.
 [Bonuslu puanlama, efektler ve güncel kontroller](obstacle-bonus-feedback.md).
-Efektler bu proje için `tools/generate_neon_sfx.py` ile sentezlendi; dış ses kaydı,
-ses paketi veya üçüncü taraf müzik içermez. Mono, 44.1 kHz, 16-bit PCM WAV dosyalarıdır.
+İlk sekiz efekt `tools/generate_neon_sfx.py` ile sentezlendi. Güncel Pass/Combo,
+Sound ile proje için özgün olarak üretildi; dış ses paketi veya bilinen bir eserin
+kaydı kullanılmadı. Mono, 44.1 kHz, 16-bit PCM WAV dosyalarıdır.
 Uçlarda yumuşak ses zarfı ve tepe sınırlaması kullanılır. Yeniden üretmek için:
 
 ```powershell
 python tools/generate_neon_sfx.py
 ```
+
+Bu komut güncel Sound Pass/Combo dosyalarını ezmez. `tools/prepare_neon_sound.py`,
+Sound WAV kopyalarında örnekleme, kısa uç zarfları ve tepe/RMS dengesi uygular;
+özgün WAV/.dat dosyaları yerel çalışma klasöründe korunur. Yeniden üretme ayrıntıları
+ve yeni parkur testleri [güncel notlarda](rooftop-audio-refresh.md).
 
 `JumpPrototype.cs` ses olaylarını fizik sonucuna bağlar. `PrototypeInterface.cs`
 ayarları ve menü tıklamalarını yönetir. Kamera/radar algılama kodları ve oyun

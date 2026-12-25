@@ -28,11 +28,11 @@ Sol/sağ ok düğüm seçer, Enter açık bölümü başlatır; fare de destekle
 
 | Bölüm | Kombinasyonlar | Hız | Zorunlu zıplama | Ped | Bitiş X |
 | --- | --- | --- | --- | --- | --- |
-| 01 FIRST CONTACT | Spike Run + First Roof + Home Stretch | 1.03 | 5 | 1 | 56 |
-| 02 NEON STEPS | Trampoline Launch + Laser Crossing + Roof Return | 1.08 | 6 | 1 | 66 |
-| 03 DOUBLE PULSE | Gate Rhythm + Crumble Bridge + Pulse Return | 1.13 | 6 | 0 | 68 |
-| 04 SKYLINE HOP | Falling Steps + Bounce Chain + Broken Skyline | 1.18 | 7 | 2 | 81 |
-| 05 OVERDRIVE | Drone Tunnel + Long Crumble Bridge + Final Mix | 1.23 | 9 | 1 | 98 |
+| 01 FIRST CONTACT | Spike Run + First Roof + Home Stretch / exit roofs | 1.03 | 7 | 1 | 74 |
+| 02 NEON STEPS | Trampoline Launch + Laser Crossing + Roof Return / exit roofs | 1.08 | 8 | 1 | 88 |
+| 03 DOUBLE PULSE | Gate Rhythm + Crumble Bridge + Pulse Return / exit roofs | 1.13 | 8 | 0 | 88 |
+| 04 SKYLINE HOP | Falling Steps + Bounce Chain + Broken Skyline / exit roofs | 1.18 | 9 | 2 | 102 |
+| 05 OVERDRIVE | Drone Tunnel + Long Crumble Bridge + Final Mix / exit roofs | 1.23 | 11 | 1 | 120 |
 
 `PrototypeLevels.cs` platform koordinatlarını, engel dizilerini, bitiş ve hız çarpanını tutar.
 `JumpPrototype.cs` seçilen kombinasyonlardan parkuru kurar. moveSpeed=3.25, jumpSpeed=11.5,

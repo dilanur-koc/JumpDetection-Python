@@ -1,5 +1,8 @@
 # Engel geçişi, bonus puanı ve geri bildirim
 
+Bu belge ilk bonus sürümünün doğrulama kaydıdır. Daha uzun çıkış çatılarının güncel
+sayıları ve menü/efekt sesleri: [çatı ve ses güncellemesi](rooftop-audio-refresh.md).
+
 Seçilen seçenek **B**: sürüm 3 skoru `Round(Progress × 1000) + BonusScore`.
 Başlatma zıplaması ve otomatik ped puan vermez. İlk engel +100, sonraki hatasız
 geçişler x2/x3/x4/x5 olur; x5 üst sınırdır. Tamamlanan her kombinasyon ayrıca +500

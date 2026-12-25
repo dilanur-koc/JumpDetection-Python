@@ -57,7 +57,7 @@ Beş bölüm oynanabilir: FIRST CONTACT, NEON STEPS, DOUBLE PULSE, SKYLINE HOP v
 Bağlantılı ROOFTOP MAP üzerinde ilk bölüm açıktır; tamamlanan bölüm bir sonrakini açar.
 NEXT haritaya dönüp yeni düğümü seçer. Yol oksuz, düz bir sırada 01 → 05 ilerler; kilitli bağlantılar kesiklidir.
 Hız çarpanı 1.03 → 1.08 → 1.13 → 1.18 → 1.23 artar. Her bölüm üç kombinasyon içerir.
-Yoğunlaştırılan parkurlarda sırasıyla 5 / 6 / 6 / 7 / 9 oyuncu zıplaması gerekir;
+Yoğunlaştırılan parkurlarda sırasıyla 7 / 8 / 8 / 9 / 11 oyuncu zıplaması gerekir;
 başlatma hareketi ve otomatik pedler bu sayılara dahil değildir.
 Blok, diken, lazer, periyodik kapı, gerçek çukur, hareketli blok, drone, testere,
 zıplatma pedi ve çöken platform olmak üzere on tür bulunur.
@@ -67,6 +67,9 @@ Oyun arayüzü İngilizce, açıklayıcı kaynak yorumları Türkçedir.
 ## Ses ve müzik
 
 Oyunda 115 BPM, yaklaşık 33 saniyelik özgün synthwave döngüsü bulunur.
+Giriş ve bölüm haritasında ayrı 20 saniyelik neon menü müziği çalar; tur açılınca
+oyun müziğine yumuşak geçiş yapılır. Oyun müziğinin ve gerilim eşliğinin dosyaları,
+aktif turdaki seviyesi ve temposu korunur. Engel/kombo sesleri daha dolgun Sound kayıtlarıdır.
 Davul, synth bas, akor ve stereo arpejler ana ritmi oluşturur. Engellere yaklaşık
 2,4 saniye kala ayrı bir gerilim katmanı yükselmeye başlar; hızlı arpej ve bas
 nabzı yaklaşma hissini güçlendirir. Ana müziğin temposu ve ses perdesi değişmez.
@@ -92,16 +95,18 @@ Bu ses güncellemesinde kamera/radar algılama kodları ve hareket fiziği deği
 
 | Bölüm | Parkur | Oyuncu zıplaması | Otomatik ped | Hız çarpanı | Yaklaşık tur süresi |
 | --- | --- | --- | --- | --- | --- |
-| 01 / FIRST CONTACT | Diken ritmi → pedle kısa çatı → son dikenler | 5 | 1 | 1.03 | 19–20 sn |
-| 02 / NEON STEPS | Çatı üstü dikenler → lazerler → son platforma çıkış | 6 | 1 | 1.08 | 20–22 sn |
-| 03 / DOUBLE PULSE | Kapı/testere → üç parçalı çöken köprü → ikinci ritim grubu | 6 | 0 | 1.13 | 20–22 sn |
-| 04 / SKYLINE HOP | Alçalan platformlar → iki ped → kesintili son geçiş | 7 | 2 | 1.18 | 22–24 sn |
-| 05 / OVERDRIVE | Drone/diken/testere → uzun köprü → çatı ve yoğun final | 9 | 1 | 1.23 | 25–27 sn |
+| 01 / FIRST CONTACT | Diken ritmi → pedle çatı → yeni dikenli çıkış çatısı ve alçak platform | 7 | 1 | 1.03 | 24–26 sn |
+| 02 / NEON STEPS | Çatı üstü dikenler → lazerler → yeni lazerli çıkış çatısı | 8 | 1 | 1.08 | 27–29 sn |
+| 03 / DOUBLE PULSE | Kapı/testere → çöken köprü → yeni testereli çıkış çatısı | 8 | 0 | 1.13 | 26–28 sn |
+| 04 / SKYLINE HOP | Alçalan platformlar → iki ped → kesintili yol ve yeni çıkış çatısı | 9 | 2 | 1.18 | 28–30 sn |
+| 05 / OVERDRIVE | Drone → uzun köprü → yoğun final ve hareketli engelli çıkış çatısı | 11 | 1 | 1.23 | 31–34 sn |
 
 Başlatma zıplaması ve otomatik pedler oyuncu zıplaması sayısına dahil değildir.
 Süreler yerel Unity fizik testinde ölçüldü; geri sayım ve ilk kamera/radar olayını
 bekleme hariçtir. İnsan hareketi veya algılama gecikmesi ölçümü değildir.
 İnişten sonra ek oyun beklemesi yoktur; havada gelen istek çift zıplama üretmez.
+Her bölümün finaline iki platform, bir çatı üstü engel ve platform altı gerçek boşluk
+eklendi. [Güncel rota, menü/efekt sesleri ve doğrulama](docs/rooftop-audio-refresh.md).
 
 ### Bölümlerden görüntüler
 
